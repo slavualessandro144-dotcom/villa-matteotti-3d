@@ -1,0 +1,1632 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Villa Matteotti 9-11 — Modello 3D Fedele alle Tavole P10–P12-C (Rev. 18)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #e9e6e0;
+      color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Arial, sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+
+    .glass-bar {
+      background: rgba(16, 22, 32, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+    }
+    .glass-card {
+      background: rgba(16, 22, 32, 0.90);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 16px 40px rgba(0, 0, 0, 0.34);
+    }
+
+    .pill-btn {
+      color: #cbd5e1;
+      transition: background 0.14s, color 0.14s;
+    }
+    .pill-btn:hover { background: rgba(255,255,255,0.10); color: #fff; }
+    .pill-btn.active {
+      background: #f8fafc;
+      color: #0f172a;
+      font-weight: 600;
+    }
+
+    .toggle-tile {
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      transition: all 0.14s;
+    }
+    .toggle-tile:hover { background: rgba(255, 255, 255, 0.10); }
+    .toggle-tile.on {
+      background: rgba(245, 158, 11, 0.16);
+      border-color: rgba(245, 158, 11, 0.60);
+    }
+
+    .label-3d {
+      position: absolute;
+      transform: translate(-50%, -50%);
+      pointer-events: none;
+      user-select: none;
+      text-align: center;
+      z-index: 12;
+      white-space: nowrap;
+    }
+    .label-zone {
+      background: rgba(15, 23, 42, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.22);
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      color: #f8fafc;
+      box-shadow: 0 3px 10px rgba(0,0,0,0.28);
+    }
+    .label-callout {
+      background: #f59e0b;
+      color: #0f172a;
+      border: 2px solid #ffffff;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.35);
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 5px; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.18); border-radius: 999px; }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      background: rgba(255,255,255,0.18);
+      border-radius: 999px;
+      height: 5px;
+      outline: none;
+    }
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: 15px; height: 15px; border-radius: 50%;
+      background: #f59e0b; border: 2px solid #fff; cursor: pointer;
+    }
+
+    @media (max-width: 900px) {
+      #guidePanel {
+        position: fixed;
+        top: 58px;
+        right: 10px;
+        bottom: 74px;
+        width: min(92vw, 360px);
+        transform: translateX(115%);
+        transition: transform 0.22s ease;
+      }
+      #guidePanel.open { transform: translateX(0); }
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden select-none">
+
+  <!-- FULL-BLEED 60FPS WEBGL CANVAS -->
+  <canvas id="glCanvas" class="absolute inset-0 w-full h-full"></canvas>
+
+  <!-- 3D PROJECTED LABELS (ONLY REAL ZONES & CALLOUTS FROM THE PDF!) -->
+  <div id="labelLayer" class="absolute inset-0 pointer-events-none overflow-hidden"></div>
+
+  <!-- TOP-LEFT FLOATING BAR -->
+  <div class="absolute top-3 left-3 z-30 flex flex-wrap items-center gap-2">
+    <div class="glass-bar rounded-full pl-2 pr-3.5 py-1.5 flex items-center gap-2">
+      <div class="w-6 h-6 rounded-full bg-amber-400 text-slate-950 font-black text-[11px] flex items-center justify-center">P10</div>
+      <div class="leading-none">
+        <div class="text-xs font-bold text-white">Villa Matteotti 3D</div>
+        <div class="hidden sm:block text-[10px] text-slate-300 mt-0.5">Tav. P10–P12-C (Rev. 18)</div>
+      </div>
+    </div>
+
+    <!-- Quick Camera Presets -->
+    <div class="hidden sm:flex glass-bar rounded-full p-1 items-center gap-0.5">
+      <button data-cam="iso" class="pill-btn px-2.5 py-1 rounded-full text-xs">3D</button>
+      <button data-cam="top" class="pill-btn px-2.5 py-1 rounded-full text-xs">Pianta P10</button>
+      <button data-cam="sec" class="pill-btn px-2.5 py-1 rounded-full text-xs">Sezione P11</button>
+      <button id="btnResetCam" class="pill-btn px-2.5 py-1 rounded-full text-xs">Centra</button>
+    </div>
+  </div>
+
+  <!-- TOP-RIGHT FLOATING BAR -->
+  <div class="absolute top-3 right-3 z-30 flex items-center gap-2">
+    <!-- Compass N (points Left on Plan P10 = -X in 3D!) -->
+    <div class="hidden md:flex glass-bar rounded-full px-2.5 py-1.5 items-center gap-1.5">
+      <svg width="18" height="18" viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(255,255,255,0.28)" stroke-width="1.3"/>
+        <g id="compassNeedle" transform="rotate(0 14 14)">
+          <polygon points="14,3 17,14 14,12 11,14" fill="#f59e0b"/>
+          <polygon points="14,25 17,14 14,16 11,14" fill="rgba(255,255,255,0.4)"/>
+        </g>
+      </svg>
+      <span class="text-[11px] font-bold text-amber-400">N</span>
+    </div>
+
+    <button id="btnThemeBg" class="hidden sm:inline-flex glass-bar rounded-full px-3 py-1.5 text-xs font-semibold text-white hover:bg-white/15 transition">
+      ☀️ Plastico
+    </button>
+    <button id="btnMobilePanel" class="lg:hidden glass-bar rounded-full px-3 py-1.5 text-xs font-bold bg-amber-400 text-slate-950">
+      Spiegazione
+    </button>
+  </div>
+
+  <!-- BOTTOM GUIDED TOUR BAR -->
+  <div class="absolute bottom-3 left-3 right-3 lg:right-[390px] z-30 flex justify-center pointer-events-none">
+    <div class="glass-bar pointer-events-auto rounded-2xl px-3 py-2 flex items-center justify-between gap-2.5 w-full max-w-[650px]">
+      <button id="btnStepPrev" class="px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition shrink-0">
+        ← Indietro
+      </button>
+
+      <div class="flex flex-col items-center min-w-0 flex-1 px-1">
+        <div class="flex items-center gap-1.5">
+          <span id="barStepNum" class="text-[10px] font-bold uppercase tracking-wider text-amber-400">Passo 1 di 7</span>
+          <span class="text-slate-500">•</span>
+          <span id="barStepTitle" class="text-xs font-semibold text-white truncate"></span>
+        </div>
+        <div id="stepDots" class="flex items-center gap-1.5 mt-1.5"></div>
+      </div>
+
+      <button id="btnStepNext" class="px-3.5 py-1.5 rounded-xl bg-amber-400 hover:bg-amber-300 text-xs font-bold text-slate-950 transition shrink-0">
+        Avanti →
+      </button>
+    </div>
+  </div>
+
+  <!-- RIGHT EXPLANATION & CONTROL PANEL -->
+  <aside id="guidePanel" class="glass-card absolute top-16 right-3 bottom-3 w-[362px] rounded-2xl z-30 flex flex-col overflow-hidden">
+
+    <!-- 2-Tab Header -->
+    <div class="shrink-0 p-3 pb-2 border-b border-white/10">
+      <div class="flex items-center justify-between mb-2">
+        <span class="text-[11px] font-bold uppercase tracking-wider text-amber-400">Progetto Reale (Tav. P10–P12-C)</span>
+        <button id="btnCloseMobile" class="lg:hidden text-slate-400 hover:text-white text-xs px-1">✕</button>
+      </div>
+      <div class="grid grid-cols-2 gap-1 bg-white/5 p-1 rounded-xl">
+        <button id="tabBtnGuide" class="pill-btn active py-1.5 rounded-lg text-xs">📖 Guida Semplice</button>
+        <button id="tabBtnExplore" class="pill-btn py-1.5 rounded-lg text-xs">🎛️ Esplora &amp; Layer</button>
+      </div>
+    </div>
+
+    <!-- TAB 1: 7-STEP PLAIN-ITALIAN FAITHFUL GUIDE -->
+    <div id="tabGuide" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3">
+      <div class="rounded-xl bg-white/[0.05] border border-white/10 p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <span id="cardStepBadge" class="text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-amber-400/20 text-amber-300"></span>
+          <span id="cardTavRef" class="text-[10px] text-slate-300 font-semibold"></span>
+        </div>
+        <h2 id="cardTitle" class="text-sm font-bold text-white leading-snug"></h2>
+        <p id="cardPlainText" class="text-xs text-slate-200 leading-relaxed"></p>
+
+        <!-- Sub-switch only shown on Step 6 (Tasca P10-C vs Spina P10-D) -->
+        <div id="subSwitchBox" class="hidden grid grid-cols-2 gap-1.5 pt-1">
+          <button id="btnSubPocket" class="pill-btn active py-1.5 rounded-lg text-xs border border-white/15">Tasca Muro (P10-C)</button>
+          <button id="btnSubSpine" class="pill-btn py-1.5 rounded-lg text-xs border border-white/15">Giunto Spina (P10-D)</button>
+        </div>
+
+        <div class="pt-2 border-t border-white/10 space-y-1.5">
+          <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Cosa vedi nei colori del 3D:</div>
+          <div id="cardLegend" class="space-y-1.5"></div>
+        </div>
+
+        <div id="cardTakeaway" class="rounded-lg bg-emerald-500/15 border border-emerald-400/30 p-2.5 text-xs text-emerald-200 leading-relaxed"></div>
+      </div>
+
+      <!-- 7-Step Directory -->
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Indice delle tavole nel 3D</div>
+        <div id="stepList" class="space-y-1"></div>
+      </div>
+    </div>
+
+    <!-- TAB 2: FREE EXPLORATION & EXACT LAYERS -->
+    <div id="tabExplore" class="hidden flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3.5">
+      <!-- Explode Slider -->
+      <div class="rounded-xl bg-white/[0.05] border border-white/10 p-3 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-white">Esploso strati solaio (47 cm)</span>
+          <span id="valExplode" class="font-mono text-amber-400 font-bold">0%</span>
+        </div>
+        <input id="sliderExplode" type="range" min="0" max="100" value="0" class="w-full" />
+        <div class="text-[11px] text-slate-400">Solleva separatamente travi, lamiera H55, cemento 5 cm e massetti per vederli uno sopra l'altro.</div>
+      </div>
+
+      <!-- Live Section Cut (N-S / E-O) -->
+      <div class="rounded-xl bg-white/[0.05] border border-white/10 p-3 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="font-semibold text-white">Taglio Sezione Dinamica</span>
+          <button id="btnClipToggle" class="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-amber-300">Off</button>
+        </div>
+        <input id="sliderClip" type="range" min="8" max="100" value="100" disabled class="w-full opacity-40" />
+        <div class="text-[11px] text-slate-400">Taglia l'edificio a fette per guardare dentro i piani e i puntelli (come Tav. P11).</div>
+      </div>
+
+      <!-- Exact Structural Layer Switches -->
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Accendi / spegni parti reali del progetto</div>
+        <div id="layerGrid" class="grid grid-cols-2 gap-2"></div>
+      </div>
+
+      <!-- Direct Jumps to the 1:10 Details -->
+      <div class="space-y-1.5">
+        <div class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Tavole di dettaglio in 3D</div>
+        <div class="grid grid-cols-2 gap-2">
+          <button data-scene-jump="building" class="toggle-tile rounded-xl p-2.5 text-left">
+            <div class="text-xs font-bold text-white">🏛️ Edificio P10 + P11</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Tutti i 4 livelli reali</div>
+          </button>
+          <button data-scene-jump="window" class="toggle-tile rounded-xl p-2.5 text-left">
+            <div class="text-xs font-bold text-white">🪟 Finestra P10-F</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Trave B + intaglio 7 cm</div>
+          </button>
+          <button data-scene-jump="pocket" class="toggle-tile rounded-xl p-2.5 text-left">
+            <div class="text-xs font-bold text-white">🧱 Tasca P10-C</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">30×35×25 + piastra M16</div>
+          </button>
+          <button data-scene-jump="spine" class="toggle-tile rounded-xl p-2.5 text-left">
+            <div class="text-xs font-bold text-white">🔩 Spina P10-D</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Coprigiunto + cordolo 40</div>
+          </button>
+          <button data-scene-jump="compare" class="toggle-tile rounded-xl p-2.5 text-left col-span-2">
+            <div class="text-xs font-bold text-amber-300">⚖️ Confronto P12: Acciaio (47 cm) vs Pignatte (42 cm)</div>
+            <div class="text-[10px] text-slate-400 mt-0.5">Con trave R 25×31 e giunto polistirolo 2 cm (Tav. P12-C)</div>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3 Mandatory DL STOP Points -->
+      <div class="rounded-xl bg-red-500/10 border border-red-400/30 p-3 space-y-1.5 text-[11px] text-red-100">
+        <div class="font-bold text-red-300">🛑 I 3 STOP obbligatori del Direttore Lavori (Tav. P10-E)</div>
+        <div><strong>STOP 1 (Fase 3):</strong> ispezione muri e spina a nudo (lesioni, canne fumarie, vuoti) e rilievo luci vere prima di ordinare le travi.</div>
+        <div><strong>STOP 2 (Fase 8):</strong> controllo quote, bulloni serrati/segnati e foto di ogni singola tasca prima di riempirle con malta antiritiro.</div>
+        <div><strong>STOP 3 (Fase 10):</strong> conteggio connettori + prova di piegatura, prova di estrazione su barre Ø12, verifica rete sollevata.</div>
+      </div>
+    </div>
+  </aside>
+
+<script>
+(() => {
+  'use strict';
+
+  /* ============================================================================
+     1. 7-STEP FAITHFUL GUIDED TOUR (ZERO INVENTIONS — 100% TAV. P10–P12-C)
+     ============================================================================ */
+
+  const TOUR_STEPS = [
+    {
+      id: 1,
+      short: 'I 4 livelli della villa e i puntelli',
+      title: '1. La struttura reale della villa: 4 livelli e puntellazione',
+      tav: 'Tav. P11 & P10-E',
+      scene: 'building',
+      explode: 0,
+      clipAxis: 2, clipPct: 58, // Live section right through the building like Tav. P11!
+      layers: { lower: true, walls: true, steel: true, anchors: false, deck: true, concrete: true, finish: false, shoring: true, roof: true },
+      cam: { az: -0.22, el: 0.24, dist: 24.5, tx: 0.0, ty: 1.5, tz: -1.2 },
+      plain: 'Qui vedi la sezione verticale reale della casa esattamente come in Tav. P11: Interrato (sotto il lato Nord), Piano Terra, Piano Primo (con il solaio esistente da rinforzare con cappa 5 cm), nuovo solaio dell’Attico e Tetto sostenuto dal setto del colmo. Prima di demolire sopra si puntella tutto dal basso verso l’alto.',
+      legend: [
+        ['#2563eb', 'Puntelli BLU al Piano Terra (e in colonna nell’Interrato)', '2 file sul lato Nord (6,74 m) e 1 fila sul lato Sud (4,51 m) con traverso sotto le travi ogni 1–1,2 m.'],
+        ['#dc2626', '2 Torri ROSSE cautelative fino al colmo', 'Salgono dal Piano Primo fino alla trave di colmo ai lati del setto, e si tolgono solo dopo 28 giorni dal getto.'],
+        ['#7c3f2c', 'Setto del colmo (118 × 37 cm) sopra la spina', 'Sostiene il tetto e rimane al suo posto durante tutti i lavori.']
+      ],
+      takeaway: '💡 Regola chiave (Tav. P11): il vecchio solaio del Piano Primo va puntellato PRIMA di demolire l’attico; il nuovo solaio in acciaio invece NON serve puntellarlo durante il getto.',
+      callouts: [
+        { text: 'Torri rosse fino al colmo', pos: [1.12, 5.2, 0.9] },
+        { text: 'Nuovo solaio Attico (Tav. P10)', pos: [-2.6, 3.5, -1.5] },
+        { text: 'Solaio Piano Primo + cappa 5 cm', pos: [-2.6, 0.2, -1.5] },
+        { text: 'Puntelli blu P. Terra / Interrato', pos: [-3.5, -1.6, -1.5] }
+      ]
+    },
+    {
+      id: 2,
+      short: 'Pianta reale, spina e cerchiatura C1',
+      title: '2. Pianta reale (12,60 × 14,70 m), rientro Terrazzo e cerchiatura C1',
+      tav: 'Tav. P10 & P10-E',
+      scene: 'building',
+      explode: 0,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: true, walls: true, steel: false, anchors: false, deck: false, concrete: false, finish: false, shoring: false, roof: false },
+      cam: { az: -0.78, el: 0.78, dist: 23.0, tx: 0.0, ty: 1.4, tz: 0.4 },
+      plain: 'Questa è la forma esatta delle murature portanti di Tav. P10 (Nord a sinistra, Sud a destra). Il lato Nord ha il rientro di 45 cm (luce da 6,74 a 6,29 m) e termina prima in basso lasciando lo spazio del TERRAZZO al Piano Primo. Nel muro centrale (spina) si apre il nuovo varco di ~2,8 m tra Soggiorno e Cucina con una cornice chiusa in acciaio.',
+      legend: [
+        ['#d95d1e', 'Cerchiatura C1 in acciaio (2× HEB 200)', 'Telaio chiuso (architrave, montanti e traverso basso) per la nuova apertura di ~2,8 m tra Soggiorno e Cucina.'],
+        ['#a85d44', '2 vecchie porte chiuse a mattoni pieni', 'Muratura ammorsata nella spina; resta invece aperta la porta esistente tra i due corridoi.'],
+        ['#d8d2c7', 'Muri perimetrali (48 cm) + Spina (39–45 cm)', 'Nessun arredo inventato: vedi solo i muri reali, le finestre a filo e il vano scala.']
+      ],
+      takeaway: '💡 Nota sul Terrazzo: il terrazzo è a quota Piano Primo (sopra il Piano Terra), esattamente nell’angolo rientrato del lato Nord-Ovest come in Tav. P10.',
+      callouts: [
+        { text: 'Cerchiatura C1 (~2,8 m)', pos: [1.12, 2.5, 2.7] },
+        { text: 'Rientro muro Nord (6,29 m)', pos: [-5.5, 3.1, 2.2] },
+        { text: 'TERRAZZO (Piano Primo)', pos: [-2.6, 0.3, 6.2] }
+      ]
+    },
+    {
+      id: 3,
+      short: 'Orditura IPE 240/160, foro scala e 14 giunti',
+      title: '3. Tutte le travi, i 14 giunti bullonati, le 6 ripartizioni e il foro scala',
+      tav: 'Tav. P10',
+      scene: 'building',
+      explode: 0,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: false, walls: true, steel: true, anchors: true, deck: false, concrete: false, finish: false, shoring: false, roof: false },
+      cam: { az: -0.85, el: 0.96, dist: 19.5, tx: 0.0, ty: 3.1, tz: 0.0 },
+      plain: 'Esatta orditura di Tav. P10 con passo 60 cm. A Nord (luce 6,74 / 6,29 m) vanno travi IPE 240; a Sud (4,51 m) vanno IPE 160 su rialzo di 8 cm così sopra sono allo stesso livello. Sopra la spina 14 coprigiunti arancioni le bullonano tra loro formando tiranti continui da facciata a facciata.',
+      legend: [
+        ['#3b5f82', 'IPE 240 (Nord) e IPE 160 + rialzo 8 cm (Sud)', 'Acciaio S275 zincato a caldo ogni 60 cm. Prima frequenza ~10,1 Hz (Nord) e ~14 Hz (Sud): zero vibrazioni.'],
+        ['#f59e0b', '14 Giunti bullonati sopra la spina', 'Doppi coprigiunti 280×85×8 con 8 bulloni M16 cl. 8.8. Sul setto del colmo 2 travi poggiano invece su mensole.'],
+        ['#b84a1e', '6 Travi di ripartizione sopra le finestre', '2 sul muro Nord (Camera 2, Soggiorno) e 4 sul muro Sud (Camera 1, Bagni affiancate, Cucina).'],
+        ['#8b5cf6', 'Testata foro scala T3 (HEB 240) + doppie IPE 240', 'Nessun carico sui muri sottili del vano scala: T3 regge le travi corte (2,4 m) e lo sbarco della scala in c.a.']
+      ],
+      takeaway: '💡 In blu vedi anche le 80 barre Ø12 perimetrali nei muri e i 16 spinotti nella spina (sempre tra due travi, mai sopra le finestre) + le 28 piastre con 2×M16 in rosso.',
+      callouts: [
+        { text: 'IPE 240 (6,74 m)', pos: [-2.8, 3.45, -4.5] },
+        { text: 'T3 HEB 240 (Foro Scala)', pos: [-1.5, 3.45, -1.2] },
+        { text: '14 Giunti bullonati', pos: [1.12, 3.45, -3.3] },
+        { text: 'IPE 160 (4,51 m)', pos: [3.6, 3.45, -4.2] }
+      ]
+    },
+    {
+      id: 4,
+      short: 'Stratigrafia 47 cm (Esploso) e +9 cm',
+      title: '4. Tutti gli strati del nuovo solaio (47 cm invece di 56 cm)',
+      tav: 'Tav. P10-B',
+      scene: 'building',
+      explode: 0.72,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: false, walls: true, steel: true, anchors: true, deck: true, concrete: true, finish: true, shoring: false, roof: false },
+      cam: { az: -0.78, el: 0.50, dist: 19.5, tx: -0.3, ty: 4.1, tz: -0.4 },
+      plain: 'Esploso verticale degli strati reali di Tav. P10-B (dal basso verso l’alto): 3 cm controsoffitto antincendio (2 cartongessi + lana), 24 cm travi IPE 240, 5,5 cm lamiera grecata H55, 5 cm getto leggero LC 25/28 con rete Ø6 e ~620 connettori, 5 cm massetto impianti, 0,5 cm anticalpestio, 2,5 cm fibrogesso e 1,5 cm parquet/gres.',
+      legend: [
+        ['#dde5ee', 'Lamiera grecata zincata H55 (5,5 cm)', 'Appoggia sulle travi e regge il getto senza bisogno di puntelli sotto il nuovo solaio (~6 mm di freccia).'],
+        ['#94a3b8', 'Calcestruzzo leggero LC 25/28 (5 cm + cordolo)', 'Circa 1800 kg/m³; sulla spina scende fino al piatto formando il cordolo armato largo 40 cm.'],
+        ['#c79663', 'Impianti + fibrogesso + parquet (9,5 cm)', 'Totale 47 cm contro i 56 cm attuali → guadagno netto di +9 cm in attico (h media ~2,47 m ≥ 2,40 m).']
+      ],
+      takeaway: '💡 Perché scende di 9 cm e non di più: il soffitto del Piano Primo resta alla quota di oggi (303 cm) così le finestre a filo (300 cm) continuano ad aprirsi verso l’interno.',
+      callouts: [
+        { text: 'Parquet + massetti (9,5 cm)', pos: [-2.4, 5.7, -4.5] },
+        { text: 'Getto LC 25/28 + rete (5 cm)', pos: [-2.4, 5.0, -2.2] },
+        { text: 'Lamiera grecata H55 (5,5 cm)', pos: [3.4, 4.4, 1.5] }
+      ]
+    },
+    {
+      id: 5,
+      short: 'Finestre a filo soffitto (Zoom 1:10)',
+      title: '5. Sopra le 6 finestre a filo: trave B, intaglio 7 cm e angolari',
+      tav: 'Tav. P10-F (Scala 1:10)',
+      scene: 'window',
+      explode: 0.08,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: true, walls: true, steel: true, anchors: true, deck: true, concrete: true, finish: true, shoring: false, roof: false },
+      cam: { az: -0.68, el: 0.40, dist: 3.1, tx: 0.0, ty: 0.14, tz: 0.15 },
+      plain: 'Riproduzione 1:10 esatta di Tav. P10-F: la finestra arriva a 300 cm, il soffitto è a 303 cm e l’intradosso delle travi a 306 cm. Le travi C che cadrebbero sulla finestra si fermano contro la trave di ripartizione B (stesso profilo, parallela al muro e staccata 4 cm), collegata d’anima alle travi A che poggiano sui muri pieni ai lati.',
+      legend: [
+        ['#b84a1e', 'Trave B di ripartizione (stacco 4 cm dal muro)', 'Stessa altezza delle travi rette (24 cm a Nord, 16 cm a Sud): nessuna sporgenza né scalino sopra.'],
+        ['#f59e0b', 'Doppi angolari 80×80×8 + 4 bulloni M16 cl. 8.8', 'Le ali delle travi C sono intagliate in officina per ~7 cm così l’anima di C arriva contro l’anima di B.'],
+        ['#3b5f82', 'Travi A sui maschi murari pieni', 'Ricevono il carico di B tramite lo stesso collegamento d’anima e lo scaricano in tasca sul muro pieno.']
+      ],
+      takeaway: '💡 Lo stesso identico nodo (intaglio + doppi angolari 80×80×8) viene usato anche sulla testata HEB 240 (T3) del foro scala.',
+      callouts: [
+        { text: 'Trave B (stacco 4 cm)', pos: [0.0, 0.34, -0.33] },
+        { text: 'Intaglio 7 cm + angolari 80×80×8', pos: [0.30, 0.25, -0.24] },
+        { text: 'Testa finestra 300 cm / Soffitto 303', pos: [0.0, -0.42, -0.62] }
+      ]
+    },
+    {
+      id: 6,
+      short: 'Tasca nel muro e Giunto sulla spina (1:10)',
+      title: '6. Nodi in scala 1:10: Tasca nel muro (P10-C) e Spina (P10-D)',
+      tav: 'Tav. P10-C & P10-D',
+      scene: 'pocket',
+      explode: 0.14,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: true, walls: true, steel: true, anchors: true, deck: true, concrete: true, finish: true, shoring: false, roof: false },
+      cam: { az: -0.74, el: 0.44, dist: 2.35, tx: 0.10, ty: 0.22, tz: 0.05 },
+      plain: 'Usa i due pulsanti qui sotto per passare tra i due spaccati 1:10 del progetto: (1) Tasca 30×35×25 cm nel muro perimetrale con 2 cm di malta antiritiro, piastra 250×200×15, 2×M16 e barra Ø12 inclinata 30°; (2) Spina centrale con piatto continuo 400×12, rialzo 8 cm (tubolare 120×80), coprigiunto 8×M16 e cordolo armato 40 cm.',
+      legend: [
+        ['#ef4444', 'Ancoraggi M16 & Connettori Hilti X-HVB (h 95 mm)', '2×M16 verticali bloccano la trave nella tasca; connettori ogni 30 cm ai quarti e 60 cm al centro.'],
+        ['#2563eb', 'Barre Ø12 inclinate 30° / Spinotti Ø12 + 2Ø10 bordo', 'Incollate con resina epossidica (foro Ø16, 30 cm nel muro, 60 cm nel getto) sempre tra una trave e l’altra.'],
+        ['#f59e0b', 'Coprigiunti sulla spina (vista P10-D)', '2 piatti 280×85×8 + 8×M16 serrati con chiave dinamometrica + cordolo 4Ø12 e ferri Ø8/20 a cavallo.']
+      ],
+      takeaway: '💡 STOP DL obbligatori: foto di ogni tasca prima di colare la malta antiritiro (5 cm dietro la testa e 7 cm sopra l’ala), e prova di estrazione sulle barre Ø12.',
+      callouts: [
+        { text: 'Tasca 30×35×25 + piastra 250×200×15', pos: [-0.24, 0.22, 0.0] },
+        { text: 'Barra Ø12 incl. 30° (30+60 cm)', pos: [-0.08, 0.42, 0.30] },
+        { text: 'Hilti X-HVB + rete Ø6 + LC 25/28', pos: [0.42, 0.44, 0.25] }
+      ]
+    },
+    {
+      id: 7,
+      short: 'Confronto: Acciaio 47 vs Pignatte 42',
+      title: '7. Le 2 soluzioni a confronto: Acciaio (47 cm) vs Travetti e Pignatte (42 cm)',
+      tav: 'Tav. P12, P12-B & P12-C',
+      scene: 'compare',
+      explode: 0.12,
+      clipAxis: 0, clipPct: 100,
+      layers: { lower: true, walls: true, steel: true, anchors: true, deck: true, concrete: true, finish: true, shoring: false, roof: false },
+      cam: { az: -0.66, el: 0.44, dist: 4.25, tx: 0.0, ty: 0.24, tz: 0.0 },
+      plain: 'Confronto 3D alla stessa scala (linea rossa = quota vecchio solaio 56 cm). A SINISTRA: Acciaio IPE + lamiera grecata (47 cm, +9 cm, ~2,0 kN/m², 10,1 Hz, no puntelli). A DESTRA: 50 travetti ogni 50 cm + pignatte h 26 + soletta 5 cm C25/30 (42 cm, +14 cm, ~3,9 kN/m², 7,8–9,7 Hz, puntelli ogni 1,5 m fino a piano terra).',
+      legend: [
+        ['#3b5f82', 'Sinistra: Acciaio + Lamiera (47 cm • +9 cm attico)', 'Altezza media attico ~2,47 m; più leggero sul sisma, nessuna risonanza saltando, cantiere senza puntelli al getto.'],
+        ['#c4623e', 'Destra: Travetti e Pignatte h 26 (42 cm • +14 cm attico)', 'Altezza media ~2,51 m; fattibile da qualsiasi impresa edile (~16,7 m³ calcestruzzo), ma quasi doppio peso.'],
+        ['#ffffff', 'Trave R (25×31) + Giunto polistirolo 2 cm (Tav. P12-C)', 'Sopra le finestre: trave nascosta R (4Ø14) staccata 2 cm dal muro, appesa alle travi larghe T (25 cm) con 2 staffe Ø8 a U.']
+      ],
+      takeaway: '💡 Sintesi di Tav. P12: entrambe le soluzioni sono antisismiche (piastra rigida legata ai muri) e rispettano il limite di legge ≥ 2,40 m in attico.',
+      callouts: [
+        { text: 'ACCIAIO: 47 cm (+9 cm) • 10,1 Hz', pos: [-1.15, 0.58, 0.0] },
+        { text: 'PIGNATTE: 42 cm (+14 cm) • Trave R', pos: [1.15, 0.55, 0.0] }
+      ]
+    }
+  ];
+
+  // Exact room/zone labels taken strictly from Tav. P10, P10-F & P11!
+  const PDF_ZONES = [
+    { text: 'Camera 2 (6,74 m)', pos: [-2.8, 3.2, -4.5] },
+    { text: 'Foro Scala (c.a.)', pos: [-3.6, 3.2, -1.2] },
+    { text: 'Soggiorno (6,29 m)', pos: [-2.5, 3.2, 3.1] },
+    { text: 'TERRAZZO (P.1°)', pos: [-2.5, 0.35, 6.2] },
+    { text: 'Camera 1 (4,51 m)', pos: [3.6, 3.2, -4.8] },
+    { text: 'Bagni', pos: [3.6, 3.2, -1.2] },
+    { text: 'Cucina (4,51 m)', pos: [3.6, 3.2, 3.4] }
+  ];
+
+  const EXPLORE_LAYERS = [
+    { id: 'lower',    icon: '🏛️', label: 'P. Terra & Interrato' },
+    { id: 'walls',    icon: '🧱', label: 'Muri & Spina + C1' },
+    { id: 'steel',    icon: '🔩', label: 'Travi IPE & Giunti' },
+    { id: 'anchors',  icon: '⚓', label: 'Piastre & Barre Ø12' },
+    { id: 'deck',     icon: '〰️', label: 'Lamiera Grecata H55' },
+    { id: 'concrete', icon: '⬜', label: 'Getto LC 25/28' },
+    { id: 'finish',   icon: '🪵', label: 'Massetti & Parquet' },
+    { id: 'shoring',  icon: '🏗️', label: 'Puntelli & Torri' },
+    { id: 'roof',     icon: '🏠', label: 'Tetto & Setto Colmo' }
+  ];
+
+  /* ============================================================================
+     2. ULTRA-SMOOTH 60 FPS WEBGL1 ENGINE (ON-DEMAND 1024 SHADOW MAP + CLIP PLANE)
+     ============================================================================ */
+
+  const canvas = document.getElementById('glCanvas');
+  const gl = canvas.getContext('webgl', { antialias: true, alpha: false, depth: true, powerPreference: 'high-performance' });
+  if (!gl) { document.body.innerHTML = '<div style="padding:32px">WebGL non supportato.</div>'; return; }
+
+  const VS_SH = `
+    attribute vec3 aPos;
+    attribute float aExp;
+    uniform mat4 uLightMVP;
+    uniform float uExplode;
+    varying vec3 vPos;
+    void main() {
+      vec3 p = aPos + vec3(0.0, aExp * uExplode, 0.0);
+      vPos = p;
+      gl_Position = uLightMVP * vec4(p, 1.0);
+    }
+  `;
+  const FS_SH = `
+    precision highp float;
+    varying vec3 vPos;
+    uniform int uClipAxis;
+    uniform float uClipVal;
+    vec4 packD(float d) {
+      const vec4 bs = vec4(1.0, 255.0, 65025.0, 16581375.0);
+      const vec4 bm = vec4(1.0/255.0, 1.0/255.0, 1.0/255.0, 0.0);
+      vec4 c = fract(d * bs);
+      c -= c.gbaa * bm;
+      return c;
+    }
+    void main() {
+      if (uClipAxis == 1 && vPos.x > uClipVal) discard;
+      if (uClipAxis == 2 && vPos.z > uClipVal) discard;
+      gl_FragColor = packD(clamp(gl_FragCoord.z, 0.0, 0.99998));
+    }
+  `;
+
+  const VS_MAIN = `
+    attribute vec3 aPos;
+    attribute vec3 aNorm;
+    attribute vec4 aCol;
+    attribute float aExp;
+    attribute float aMat;
+    uniform mat4 uMVP;
+    uniform mat4 uLightMVP;
+    uniform float uExplode;
+    varying vec3 vPos;
+    varying vec3 vNorm;
+    varying vec4 vCol;
+    varying float vMat;
+    varying vec4 vShPos;
+    void main() {
+      vec3 p = aPos + vec3(0.0, aExp * uExplode, 0.0);
+      vPos = p; vNorm = aNorm; vCol = aCol; vMat = aMat;
+      vShPos = uLightMVP * vec4(p, 1.0);
+      gl_Position = uMVP * vec4(p, 1.0);
+    }
+  `;
+  const FS_MAIN = `
+    precision mediump float;
+    varying vec3 vPos;
+    varying vec3 vNorm;
+    varying vec4 vCol;
+    varying float vMat;
+    varying vec4 vShPos;
+
+    uniform sampler2D uShadowMap;
+    uniform float uTexel;
+    uniform vec3 uCamPos;
+    uniform vec3 uSunDir;
+    uniform float uDark;
+    uniform int uClipAxis;
+    uniform float uClipVal;
+
+    float unpackD(vec4 c) { return dot(c, vec4(1.0, 1.0/255.0, 1.0/65025.0, 1.0/16581375.0)); }
+
+    float shadow4(vec3 N) {
+      vec3 sc = vShPos.xyz / vShPos.w * 0.5 + 0.5;
+      if (sc.x < 0.01 || sc.x > 0.99 || sc.y < 0.01 || sc.y > 0.99 || sc.z > 0.998) return 1.0;
+      float bias = max(0.0022 * (1.0 - max(dot(N, uSunDir), 0.0)), 0.0010);
+      float t = uTexel * 1.25;
+      float s = 0.0;
+      s += (sc.z - bias > unpackD(texture2D(uShadowMap, sc.xy + vec2(-t,-t)))) ? 0.0 : 0.25;
+      s += (sc.z - bias > unpackD(texture2D(uShadowMap, sc.xy + vec2( t,-t)))) ? 0.0 : 0.25;
+      s += (sc.z - bias > unpackD(texture2D(uShadowMap, sc.xy + vec2(-t, t)))) ? 0.0 : 0.25;
+      s += (sc.z - bias > unpackD(texture2D(uShadowMap, sc.xy + vec2( t, t)))) ? 0.0 : 0.25;
+      return s;
+    }
+
+    void main() {
+      if (uClipAxis == 1 && vPos.x > uClipVal) discard;
+      if (uClipAxis == 2 && vPos.z > uClipVal) discard;
+
+      vec3 N = normalize(vNorm);
+      if (!gl_FrontFacing) N = -N;
+      vec3 V = normalize(uCamPos - vPos);
+      vec3 col = vCol.rgb;
+      int m = int(vMat + 0.5);
+
+      float specStr = 0.07;
+      if (m == 1) {
+        // Subtle parquet / wood grain
+        float pX = smoothstep(0.015, 0.05, abs(fract(vPos.x * 4.5) - 0.5));
+        col *= (0.94 + 0.06 * sin(vPos.x * 14.0)) * mix(0.86, 1.0, pX);
+        specStr = 0.16;
+      } else if (m == 4) {
+        specStr = 0.34;
+      } else if (m == 5) {
+        // Subtle mineral concrete / masonry variation
+        col *= (0.96 + 0.04 * sin(vPos.x * 18.0) * cos(vPos.z * 18.0));
+      }
+
+      float hemi = 0.5 + 0.5 * N.y;
+      vec3 amb = mix(mix(vec3(0.42,0.44,0.47), vec3(0.26,0.30,0.38), uDark),
+                     mix(vec3(0.68,0.72,0.78), vec3(0.50,0.56,0.66), uDark), hemi);
+      float ndl = max(dot(N, uSunDir), 0.0);
+      float sh = (ndl > 0.01) ? shadow4(N) : 0.0;
+      float spec = pow(max(dot(N, normalize(uSunDir + V)), 0.0), 28.0) * specStr * sh;
+
+      vec3 sunCol = mix(vec3(0.62, 0.60, 0.56), vec3(0.56, 0.60, 0.68), uDark);
+      vec3 lit = col * (amb * 0.78 + sunCol * ndl * mix(0.32, 1.0, sh)) + vec3(spec);
+      gl_FragColor = vec4(clamp(lit, 0.0, 1.0), vCol.a);
+    }
+  `;
+
+  const VS_LN = `
+    attribute vec3 aPos;
+    attribute vec4 aCol;
+    attribute float aExp;
+    uniform mat4 uMVP;
+    uniform float uExplode;
+    varying vec3 vPos;
+    varying vec4 vCol;
+    void main() {
+      vec3 p = aPos + vec3(0.0, aExp * uExplode, 0.0);
+      vPos = p; vCol = aCol;
+      gl_Position = uMVP * vec4(p, 1.0);
+    }
+  `;
+  const FS_LN = `
+    precision mediump float;
+    varying vec3 vPos;
+    varying vec4 vCol;
+    uniform int uClipAxis;
+    uniform float uClipVal;
+    void main() {
+      if (uClipAxis == 1 && vPos.x > uClipVal) discard;
+      if (uClipAxis == 2 && vPos.z > uClipVal) discard;
+      gl_FragColor = vCol;
+    }
+  `;
+
+  function mkProg(vs, fs) {
+    const c=(t,s)=>{const sh=gl.createShader(t);gl.shaderSource(sh,s);gl.compileShader(sh);return sh;};
+    const p=gl.createProgram(); gl.attachShader(p,c(gl.VERTEX_SHADER,vs)); gl.attachShader(p,c(gl.FRAGMENT_SHADER,fs)); gl.linkProgram(p); return p;
+  }
+  const progSh = mkProg(VS_SH, FS_SH), progMn = mkProg(VS_MAIN, FS_MAIN), progLn = mkProg(VS_LN, FS_LN);
+
+  const lSh = { aPos:gl.getAttribLocation(progSh,'aPos'), aExp:gl.getAttribLocation(progSh,'aExp'), uLightMVP:gl.getUniformLocation(progSh,'uLightMVP'), uExplode:gl.getUniformLocation(progSh,'uExplode'), uClipAxis:gl.getUniformLocation(progSh,'uClipAxis'), uClipVal:gl.getUniformLocation(progSh,'uClipVal') };
+  const lMn = { aPos:gl.getAttribLocation(progMn,'aPos'), aNorm:gl.getAttribLocation(progMn,'aNorm'), aCol:gl.getAttribLocation(progMn,'aCol'), aExp:gl.getAttribLocation(progMn,'aExp'), aMat:gl.getAttribLocation(progMn,'aMat'), uMVP:gl.getUniformLocation(progMn,'uMVP'), uLightMVP:gl.getUniformLocation(progMn,'uLightMVP'), uExplode:gl.getUniformLocation(progMn,'uExplode'), uShadowMap:gl.getUniformLocation(progMn,'uShadowMap'), uTexel:gl.getUniformLocation(progMn,'uTexel'), uCamPos:gl.getUniformLocation(progMn,'uCamPos'), uSunDir:gl.getUniformLocation(progMn,'uSunDir'), uDark:gl.getUniformLocation(progMn,'uDark'), uClipAxis:gl.getUniformLocation(progMn,'uClipAxis'), uClipVal:gl.getUniformLocation(progMn,'uClipVal') };
+  const lLn = { aPos:gl.getAttribLocation(progLn,'aPos'), aCol:gl.getAttribLocation(progLn,'aCol'), aExp:gl.getAttribLocation(progLn,'aExp'), uMVP:gl.getUniformLocation(progLn,'uMVP'), uExplode:gl.getUniformLocation(progLn,'uExplode'), uClipAxis:gl.getUniformLocation(progLn,'uClipAxis'), uClipVal:gl.getUniformLocation(progLn,'uClipVal') };
+
+  const SH_SIZE = 1024;
+  const shadowTex = gl.createTexture();
+  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, SH_SIZE, SH_SIZE, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const shDepth = gl.createRenderbuffer();
+  gl.bindRenderbuffer(gl.RENDERBUFFER, shDepth);
+  gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, SH_SIZE, SH_SIZE);
+  const shadowFBO = gl.createFramebuffer();
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, shadowTex, 0);
+  gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, shDepth);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+
+  function mat4Persp(f,a,n,fa){const s=1/Math.tan(f/2),nf=1/(n-fa);return new Float32Array([s/a,0,0,0,0,s,0,0,0,0,(fa+n)*nf,-1,0,0,2*fa*n*nf,0]);}
+  function mat4Ortho(l,r,b,t,n,f){const lr=1/(l-r),bt=1/(b-t),nf=1/(n-f);return new Float32Array([-2*lr,0,0,0,0,-2*bt,0,0,0,0,2*nf,0,(l+r)*lr,(t+b)*bt,(f+n)*nf,1]);}
+  function mat4Look(e,c,u){let zx=e[0]-c[0],zy=e[1]-c[1],zz=e[2]-c[2],l=Math.hypot(zx,zy,zz)||1;zx/=l;zy/=l;zz/=l;let xx=u[1]*zz-u[2]*zy,xy=u[2]*zx-u[0]*zz,xz=u[0]*zy-u[1]*zx;l=Math.hypot(xx,xy,xz)||1;xx/=l;xy/=l;xz/=l;const yx=zy*xz-zz*xy,yy=zz*xx-zx*xz,yz=zx*xy-zy*xx;return new Float32Array([xx,yx,zx,0,xy,yy,zy,0,xz,yz,zz,0,-(xx*e[0]+xy*e[1]+xz*e[2]),-(yx*e[0]+yy*e[1]+yz*e[2]),-(zx*e[0]+zy*e[1]+zz*e[2]),1]);}
+  function mat4Mul(a,b){const o=new Float32Array(16);for(let i=0;i<4;i++)for(let j=0;j<4;j++)o[j*4+i]=a[i]*b[j*4]+a[4+i]*b[j*4+1]+a[8+i]*b[j*4+2]+a[12+i]*b[j*4+3];return o;}
+  function proj2D(m,x,y,z,w,h){const cx=m[0]*x+m[4]*y+m[8]*z+m[12],cy=m[1]*x+m[5]*y+m[9]*z+m[13],cz=m[2]*x+m[6]*y+m[10]*z+m[14],cw=m[3]*x+m[7]*y+m[11]*z+m[15];if(cw<=0.01)return null;const nz=cz/cw;if(nz<-1||nz>1)return null;return{x:(cx/cw*0.5+0.5)*w,y:(1-(cy/cw*0.5+0.5))*h};}
+
+  /* ============================================================================
+     3. LEAN ARCHITECTURAL GEOMETRY BUILDER
+     ============================================================================ */
+
+  function hexRgba(h,a=1){const n=parseInt(h.replace('#',''),16);return[((n>>16)&255)/255,((n>>8)&255)/255,(n&255)/255,a];}
+
+  class MeshBuilder {
+    constructor(){this.p=[];this.n=[];this.c=[];this.e=[];this.m=[];this.lp=[];this.lc=[];this.le=[];}
+    tri(a,b,c,n,col,exp,mat){this.p.push(...a,...b,...c);this.n.push(...n,...n,...n);this.c.push(...col,...col,...col);this.e.push(exp,exp,exp);this.m.push(mat,mat,mat);}
+    quad(a,b,c,d,n,col,exp,mat){this.tri(a,b,c,n,col,exp,mat);this.tri(a,c,d,n,col,exp,mat);}
+    line(a,b,col,exp){this.lp.push(...a,...b);this.lc.push(...col,...col);this.le.push(exp,exp);}
+    box(cx,cy,cz,sx,sy,sz,color,exp=0,mat=0,edge=true,topCol=null){
+      const hx=sx*0.5,hy=sy*0.5,hz=sz*0.5,x0=cx-hx,x1=cx+hx,y0=cy-hy,y1=cy+hy,z0=cz-hz,z1=cz+hz;
+      const c=Array.isArray(color)?color:hexRgba(color);
+      const tc=topCol?(Array.isArray(topCol)?topCol:hexRgba(topCol)):c;
+      this.quad([x0,y1,z0],[x0,y1,z1],[x1,y1,z1],[x1,y1,z0],[0,1,0],tc,exp,topCol?0:mat);
+      this.quad([x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[0,-1,0],c,exp,mat);
+      this.quad([x1,y0,z0],[x1,y1,z0],[x1,y1,z1],[x1,y0,z1],[1,0,0],c,exp,mat);
+      this.quad([x0,y0,z1],[x0,y1,z1],[x0,y1,z0],[x0,y0,z0],[-1,0,0],c,exp,mat);
+      this.quad([x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1],[0,0,1],c,exp,mat);
+      this.quad([x1,y0,z0],[x0,y0,z0],[x0,y1,z0],[x1,y1,z0],[0,0,-1],c,exp,mat);
+      if(edge){
+        const ec=Array.isArray(edge)?edge:[0.10,0.13,0.18,0.32];
+        const v=[[x0,y0,z0],[x1,y0,z0],[x1,y0,z1],[x0,y0,z1],[x0,y1,z0],[x1,y1,z0],[x1,y1,z1],[x0,y1,z1]];
+        for(const[i,j]of[[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]])this.line(v[i],v[j],ec,exp);
+      }
+    }
+    ibeamX(x0,x1,yB,zC,d,w,tf,tw,col,exp=0,c0=0,c1=0){
+      this.box((x0+x1)*0.5,yB+d*0.5,zC,x1-x0,d-2*tf,tw,col,exp,4,true);
+      const fx0=x0+c0,fx1=x1-c1,fl=Math.max(0.01,fx1-fx0),fcx=(fx0+fx1)*0.5;
+      this.box(fcx,yB+tf*0.5,zC,fl,tf,w,col,exp,4,true);
+      this.box(fcx,yB+d-tf*0.5,zC,fl,tf,w,col,exp,4,true);
+    }
+    ibeamZ(z0,z1,yB,xC,d,w,tf,tw,col,exp=0,c0=0,c1=0){
+      this.box(xC,yB+d*0.5,(z0+z1)*0.5,tw,d-2*tf,z1-z0,col,exp,4,true);
+      const fz0=z0+c0,fz1=z1-c1,fl=Math.max(0.01,fz1-fz0),fcz=(fz0+fz1)*0.5;
+      this.box(xC,yB+tf*0.5,fcz,w,tf,fl,col,exp,4,true);
+      this.box(xC,yB+d-tf*0.5,fcz,w,tf,fl,col,exp,4,true);
+    }
+    bar(p1,p2,r,col,exp=0,mat=4){
+      const dx=p2[0]-p1[0],dy=p2[1]-p1[1],dz=p2[2]-p1[2],len=Math.hypot(dx,dy,dz);if(len<1e-4)return;
+      const ax=dx/len,ay=dy/len,az=dz/len;
+      let ux=0,uy=1,uz=0;if(Math.abs(ay)>0.9){ux=1;uy=0;uz=0;}
+      let vx=ay*uz-az*uy,vy=az*ux-ax*uz,vz=ax*uy-ay*ux,vl=Math.hypot(vx,vy,vz)||1;vx/=vl;vy/=vl;vz/=vl;
+      ux=vy*az-vz*ay;uy=vz*ax-vx*az;uz=vx*ay-vy*ax;
+      const c=Array.isArray(col)?col:hexRgba(col);
+      const r1=[],r2=[],ns=[];
+      for(const[ca,sa]of[[1,0],[0,1],[-1,0],[0,-1]]){
+        const nx=ux*ca+vx*sa,ny=uy*ca+vy*sa,nz=uz*ca+vz*sa;
+        ns.push([nx,ny,nz]);r1.push([p1[0]+nx*r,p1[1]+ny*r,p1[2]+nz*r]);r2.push([p2[0]+nx*r,p2[1]+ny*r,p2[2]+nz*r]);
+      }
+      for(let i=0;i<4;i++){const j=(i+1)%4;this.quad(r1[i],r2[i],r2[j],r1[j],[(ns[i][0]+ns[j][0])*0.5,(ns[i][1]+ns[j][1])*0.5,(ns[i][2]+ns[j][2])*0.5],c,exp,mat);}
+    }
+    roofSlope(x0,y0,x1,y1,z0,z1,th,col,exp){
+      const dx=x1-x0,dy=y1-y0,l=Math.hypot(dx,dy)||1,nx=-dy/l,ny=dx/l,tx=nx*th,ty=ny*th,c=hexRgba(col);
+      const a0=[x0,y0,z0],a1=[x1,y1,z0],a2=[x1,y1,z1],a3=[x0,y0,z1];
+      const b0=[x0+tx,y0+ty,z0],b1=[x1+tx,y1+ty,z0],b2=[x1+tx,y1+ty,z1],b3=[x0+tx,y0+ty,z1];
+      this.quad(b0,b3,b2,b1,[nx,ny,0],c,exp,0);this.quad(a0,a1,a2,a3,[-nx,-ny,0],c,exp,0);
+      this.quad(a0,b0,b1,a1,[0,0,-1],c,exp,0);this.quad(a3,a2,b2,b3,[0,0,1],c,exp,0);
+      const ec=[0.18,0.12,0.10,0.4];
+      this.line(b0,b1,ec,exp);this.line(b1,b2,ec,exp);this.line(b2,b3,ec,exp);this.line(b3,b0,ec,exp);
+    }
+    upload(){
+      const mk=a=>{const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(a),gl.STATIC_DRAW);return b;};
+      return{triN:this.p.length/3,lineN:this.lp.length/3,p:mk(this.p),n:mk(this.n),c:mk(this.c),e:mk(this.e),m:mk(this.m),lp:mk(this.lp),lc:mk(this.lc),le:mk(this.le)};
+    }
+  }
+
+  /* ============================================================================
+     4. 100% PDF-FAITHFUL SCENE BUILDERS (TAV. P10, P10-B..F, P11, P12..P12-C)
+     ============================================================================ */
+
+  const ALL_LAYERS = ['lower','walls','shoring','steel','anchors','deck','concrete','finish','roof'];
+  const state = {
+    stepIdx: 0,
+    scene: 'building',
+    darkBg: false,
+    explode: 0,
+    clipAxis: 0, // 0 off, 1 X (N-S), 2 Z (E-O)
+    clipPct: 100,
+    layers: { lower:true, walls:true, shoring:true, steel:true, anchors:true, deck:true, concrete:true, finish:false, roof:true }
+  };
+
+  let sceneMeshes = {};
+  let sceneBounds = { minX:-7.5, maxX:7.5, minZ:-8.5, maxZ:8.5, cx:0, cy:1.5, cz:0, rad:14 };
+  let shadowDirty = true, frameDirty = true, lightMVP = new Float32Array(16);
+
+  function freeMeshes(){
+    for(const k in sceneMeshes)for(const p of['op','tr']){
+      const m=sceneMeshes[k][p];if(!m)continue;
+      gl.deleteBuffer(m.p);gl.deleteBuffer(m.n);gl.deleteBuffer(m.c);gl.deleteBuffer(m.e);gl.deleteBuffer(m.m);
+      gl.deleteBuffer(m.lp);gl.deleteBuffer(m.lc);gl.deleteBuffer(m.le);
+    }
+    sceneMeshes={};
+  }
+  function makeMap(){const m={};for(const k of ALL_LAYERS)m[k]={op:new MeshBuilder(),tr:new MeshBuilder()};return m;}
+  function finishMap(M){
+    freeMeshes();
+    for(const k in M)sceneMeshes[k]={
+      op:(M[k].op.p.length||M[k].op.lp.length)?M[k].op.upload():null,
+      tr:(M[k].tr.p.length||M[k].tr.lp.length)?M[k].tr.upload():null
+    };
+    shadowDirty=true;frameDirty=true;
+  }
+
+  /* ---- EXACT MULTI-STORY VILLA MATTEOTTI MODEL (TAV. P10 + P10-E + P11) ---- */
+  function buildBuilding() {
+    const M = makeMap();
+
+    // EXACT Plan Dimensions from Tav. P10 (1260 cm × 1470 cm):
+    // X (North = -X, South = +X):
+    //   North outer wall: -6.30 to -5.82 (48 cm) -> recessed section (Z > +0.60): -5.85 to -5.37 (45 cm setback -> 6.29 m span!)
+    //   North clear span: 6.74 m (-5.82 to +0.92) / 6.29 m (-5.37 to +0.92)
+    //   Central Spine: +0.92 to +1.32 (40 cm) -> center X = +1.12
+    //   South clear span: 4.51 m (+1.32 to +5.83)
+    //   South outer wall: +5.83 to +6.31 (48 cm)
+    // Z (Top of Tav. P10 = -Z, Bottom / Terrazzo = +Z):
+    //   Top outer wall: -7.35 to -6.87 (48 cm)
+    //   Bottom North wall (recessed for TERRAZZO!): +5.35 to +5.83 (leaves TERRAZZO from +5.83 to +7.35!)
+    //   Bottom South wall: +6.87 to +7.35 (48 cm) -> Total South length = 14.70 m!
+    const xNOut=-6.30, xNIn=-5.82, xNRecOut=-5.85, xNRecIn=-5.37;
+    const xSp0=0.92, xSp1=1.32, xSpC=1.12, xSIn=5.83, xSOut=6.31;
+    const zTopOut=-7.35, zTopIn=-6.87;
+    const zRecX=0.60;        // North wall 45 cm inward step right below lower stairwell edge!
+    const zNorthEndIn=5.40, zNorthEndOut=5.88; // Recessed North wall above TERRAZZO!
+    const zBotIn=6.87, zBotOut=7.35;           // Full South wing bottom wall!
+
+    // EXACT Elevations from Tav. P11 & P10-B & P10-F:
+    const yBase = -5.40; // Interrato floor (North side, where present)
+    const yPT   = -3.00; // Piano Terra floor
+    const yP1   =  0.00; // Piano Primo floor (existing slab + 5 cm cappa c.a.)
+    const ySoff =  3.03; // Piano Primo ceiling (invariato)
+    const yBB   =  3.06; // Travi IPE 240 intradosso
+    const yBT   =  3.30; // Estradosso travi IPE 240 & IPE 160 (+8 cm riser)
+    const yDT   =  3.355;// Top of corrugated deck H55
+    const yCT   =  3.405;// Top of LC 25/28 concrete slab
+    const yRoofEave = 4.35; // Attic knee wall top
+    const yRidge = 6.60;    // Roof ridge beam over Setto del colmo
+
+    const EXP_S=0.65, EXP_A=0.75, EXP_D=1.45, EXP_C=2.15, EXP_F=2.85, EXP_R=3.55;
+
+    // ------------------------------------------------------------------
+    // LAYER 1: INTERRATO + PIANO TERRA + EXISTING PIANO PRIMO SLAB + TERRAZZO (Tav. P11)
+    // ------------------------------------------------------------------
+    // Subtle neutral architectural ground plane at Piano Terra exterior level (no invented lawn/trees!)
+    M.lower.op.box(0, yPT - 0.08, 0, 18.0, 0.16, 20.5, '#d9d6cf', 0, 0, false);
+    // Interrato walls & floor (North half where basement exists, per Tav. P11!)
+    M.lower.op.box(-2.5, yBase, -0.7, 7.6, 0.24, 13.4, '#aeb4bd', 0, 5, true);
+    M.lower.op.box(-6.06, (yBase+yPT)*0.5, -0.7, 0.48, yPT-yBase, 13.4, '#c7c2b9', 0, 5, true);
+    M.lower.op.box(xSpC,  (yBase+yPT)*0.5, -0.7, 0.40, yPT-yBase, 13.4, '#bfb7aa', 0, 5, true);
+
+    // Piano Terra slab (solaio del piano terra)
+    M.lower.op.box(0.0, yPT + 0.10, -0.7, 12.60, 0.20, 13.4, '#c2c7cf', 0, 5, true);
+    M.lower.op.box(3.58, yPT + 0.10, 6.45, 5.45, 0.20, 1.80, '#c2c7cf', 0, 5, true);
+
+    // Piano Terra perimeter walls & central spine wall (spina del piano terra: resta!)
+    const hPT = yP1 - (yPT + 0.20);
+    const yPTC = (yPT + 0.20 + yP1) * 0.5;
+    M.lower.op.box(-6.06, yPTC, (zTopOut+zRecX)*0.5, 0.48, hPT, zRecX-zTopOut, '#d5d0c7', 0, 5, true);
+    M.lower.op.box(-5.61, yPTC, (zRecX+zNorthEndOut)*0.5, 0.48, hPT, zNorthEndOut-zRecX, '#d5d0c7', 0, 5, true);
+    M.lower.op.box( 6.07, yPTC, 0.0, 0.48, hPT, zBotOut-zTopOut, '#d5d0c7', 0, 5, true);
+    M.lower.op.box( 0.0,  yPTC, -7.11, 12.60, hPT, 0.48, '#d5d0c7', 0, 5, true);
+    M.lower.op.box(-2.25, yPTC, zNorthEndIn+0.24, 7.15, hPT, 0.48, '#d5d0c7', 0, 5, true);
+    M.lower.op.box( 3.62, yPTC,  7.11, 5.38, hPT, 0.48, '#d5d0c7', 0, 5, true);
+    M.lower.op.box(xSpC,  yPTC,  0.0, 0.40, hPT, 13.74, '#c7bfb1', 0, 5, true);
+
+    // Existing Piano Primo slab (travi + tavolato + connettori + cappa c.a. 5 cm) — with stairwell cutout!
+    // Left of stairwell (Z: -6.87 to -2.70)
+    M.lower.op.box(0.0, yP1-0.12, -4.78, 11.65, 0.24, 4.17, '#d1bfa6', 0, 5, true);
+    // Right of stairwell (Z: +0.30 to +5.40)
+    M.lower.op.box(0.22, yP1-0.12, 2.85, 11.20, 0.24, 5.10, '#d1bfa6', 0, 5, true);
+    // South beside stairwell (X: -1.50 to +5.83, Z: -2.70 to +0.30)
+    M.lower.op.box(2.16, yP1-0.12, -1.20, 7.33, 0.24, 3.00, '#d1bfa6', 0, 5, true);
+    // South bottom extension past Terrazzo (X: +1.32 to +5.83, Z: +5.40 to +6.87)
+    M.lower.op.box(3.58, yP1-0.12, 6.14, 4.51, 0.24, 1.47, '#d1bfa6', 0, 5, true);
+    // TERRAZZO at Piano Primo level (North-bottom recessed corner, Z: +5.88 to +7.45, X: -5.85 to +0.92!)
+    M.lower.op.box(-2.46, yP1-0.12, 6.66, 6.77, 0.24, 1.65, '#c6c9cf', 0, 5, true);
+    M.lower.op.box(-2.46, yP1+0.48, 7.42, 6.77, 0.96, 0.12, '#d5d0c7', 0, 5, true); // Parapet
+
+    // ------------------------------------------------------------------
+    // LAYER 2: PIANO PRIMO WALLS + SPINE + CERCHIATURA C1 + STAIRWELL WALLS (Tav. P10 & P10-E)
+    // ------------------------------------------------------------------
+    const wCol = '#e2ddd4', capCol = '#ffffff', spCol = '#cfc4b4';
+    const hP1W = yBB - yP1;
+
+    // Helper: Perimeter wall along Z with exact flush-to-ceiling windows (head 3.00 m, sill 1.10 m)
+    function wallWinX(xC, z0, z1, wins) {
+      let cur = z0;
+      for (const [w0, w1] of wins) {
+        if (w0 > cur + 0.05) M.walls.op.box(xC, yP1+hP1W*0.5, (cur+w0)*0.5, 0.48, hP1W, w0-cur, wCol, 0, 5, true, capCol);
+        M.walls.op.box(xC, yP1+0.55, (w0+w1)*0.5, 0.48, 1.10, w1-w0, wCol, 0, 5, true);
+        M.walls.tr.box(xC, yP1+2.05, (w0+w1)*0.5, 0.05, 1.88, w1-w0-0.06, [0.45,0.74,0.94,0.30], 0, 0, false);
+        M.walls.op.box(xC, yP1+2.98, (w0+w1)*0.5, 0.12, 0.06, w1-w0, '#334155', 0, 4, false);
+        cur = w1;
+      }
+      if (z1 > cur + 0.05) M.walls.op.box(xC, yP1+hP1W*0.5, (cur+z1)*0.5, 0.48, hP1W, z1-cur, wCol, 0, 5, true, capCol);
+    }
+
+    // North wall (exact 2 flush windows matching Tav. P10 brown headers!)
+    wallWinX(-6.06, zTopOut, zRecX, [[-5.40, -4.20]]);
+    // 45 cm inward step corner at Z = zRecX (+0.60)
+    M.walls.op.box(-5.83, yP1+hP1W*0.5, zRecX, 0.93, hP1W, 0.48, wCol, 0, 5, true, capCol);
+    // Recessed North wall (6.29 m span, wide window in Soggiorno!)
+    wallWinX(-5.61, zRecX, zNorthEndOut, [[1.80, 3.60]]);
+
+    // South wall (exact 4 flush windows matching Tav. P10 brown headers — 2 adjacent at Bagni!)
+    wallWinX(6.07, zTopOut, zBotOut, [[-5.40, -4.80], [-2.40, -1.20], [-0.60, 0.00], [3.00, 4.20]]);
+
+    // Top wall (Z = -7.11)
+    M.walls.op.box(0.0, yP1+hP1W*0.5, -7.11, 12.60, hP1W, 0.48, wCol, 0, 5, true, capCol);
+    // Recessed bottom North wall facing TERRAZZO (with French door opening onto Terrazzo as in Tav. P10!)
+    M.walls.op.box(-4.65, yP1+hP1W*0.5, zNorthEndIn+0.24, 2.40, hP1W, 0.48, wCol, 0, 5, true, capCol);
+    M.walls.op.box(-0.20, yP1+hP1W*0.5, zNorthEndIn+0.24, 2.25, hP1W, 0.48, wCol, 0, 5, true, capCol);
+    M.walls.tr.box(-2.40, yP1+1.45, zNorthEndIn+0.24, 2.10, 2.80, 0.05, [0.45,0.74,0.94,0.28], 0, 0, false);
+    // Bottom South wall (Z = +7.11, extending further down than North!)
+    M.walls.op.box(3.62, yP1+hP1W*0.5, 7.11, 5.38, hP1W, 0.48, wCol, 0, 5, true, capCol);
+
+    // Thin non-load-bearing stairwell enclosure wall (per Tav. P10: "niente carichi sui muri sottili del vano scala")
+    M.walls.op.box(-1.60, yP1+1.40, -1.20, 0.12, 2.80, 2.95, '#d1d5db', 0, 0, true);
+    // New RC stair flight inside stairwell rising to T3
+    for (let i = 0; i < 14; i++) {
+      const t = i / 14;
+      M.walls.op.box(-5.30 + t*3.65, yP1 + 0.12 + t*3.15, -1.20, 0.30, 0.18, 1.40, '#b5bcc6', 0, 5, true);
+    }
+
+    // CENTRAL SPINE WALL (Tav. P10 & P10-E):
+    // - Kept corridor door: Z = -4.9 to -3.8
+    // - Old door #1 bricked up: Z = -3.1 to -2.2
+    // - New wide opening Cerchiatura C1 (~2.8 m): Z = +1.3 to +4.1
+    // - Old door #2 bricked up: Z = +4.6 to +5.4
+    const spSegs = [
+      [-6.87, -4.90, 'w'], [-4.90, -3.80, 'd'], [-3.80, -3.10, 'w'], [-3.10, -2.20, 'b'],
+      [-2.20,  1.30, 'w'], [ 1.30,  4.10, 'c'], [ 4.10,  4.60, 'w'], [ 4.60,  5.40, 'b'], [ 5.40,  6.87, 'w']
+    ];
+    for (const [z0,z1,k] of spSegs) {
+      if (k === 'w') M.walls.op.box(xSpC, yP1+hP1W*0.5, (z0+z1)*0.5, 0.40, hP1W, z1-z0, spCol, 0, 5, true, capCol);
+      else if (k === 'b') M.walls.op.box(xSpC, yP1+hP1W*0.5, (z0+z1)*0.5, 0.38, hP1W, z1-z0, '#a85d44', 0, 5, true, capCol);
+      else if (k === 'd') M.walls.op.box(xSpC, yP1+2.68, (z0+z1)*0.5, 0.40, 0.76, z1-z0, spCol, 0, 5, true, capCol);
+      else if (k === 'c') {
+        M.walls.op.box(xSpC, yP1+2.90, (z0+z1)*0.5, 0.40, 0.32, z1-z0, spCol, 0, 5, true, capCol);
+        // Closed Steel Portal Frame C1 (2× HEB 200 coupled)
+        M.walls.op.box(xSpC, yP1+2.64, (z0+z1)*0.5, 0.40, 0.20, z1-z0+0.36, '#d95d1e', 0, 4, true);
+        M.walls.op.box(xSpC, yP1+1.32, z0+0.10, 0.40, 2.52, 0.20, '#d95d1e', 0, 4, true);
+        M.walls.op.box(xSpC, yP1+1.32, z1-0.10, 0.40, 2.52, 0.20, '#d95d1e', 0, 4, true);
+        M.walls.op.box(xSpC, yP1+0.06, (z0+z1)*0.5, 0.40, 0.12, z1-z0+0.20, '#d95d1e', 0, 4, true);
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // LAYER 3: EXACT STEEL BEAM LAYOUT FROM TAV. P10 (22 BAY GRID AT 60 cm!)
+    // ------------------------------------------------------------------
+    // Continuous galvanized plate 400×12 mm on top of spine
+    M.anchors.op.box(xSpC, yBB-0.006, 0.0, 0.40, 0.016, 13.68, '#cbd5e1', EXP_S*0.7, 4, true);
+
+    // 6 Exact Window Header Beams (Travi di ripartizione, rust-copper):
+    // 2 North (IPE 240):
+    M.steel.op.ibeamZ(-5.70, -3.90, yBB, xNIn+0.10, 0.24, 0.12, 0.014, 0.010, '#b84a1e', EXP_S);
+    M.steel.op.ibeamZ( 1.50,  3.90, yBB, xNRecIn+0.10, 0.24, 0.12, 0.014, 0.010, '#b84a1e', EXP_S);
+    // 4 South (IPE 160 — note Bagni #2 and #3 share exact middle beam at Z = -0.90!):
+    M.steel.op.ibeamZ(-5.70, -4.50, yBB+0.08, xSIn-0.10, 0.16, 0.082, 0.012, 0.008, '#b84a1e', EXP_S);
+    M.steel.op.ibeamZ(-2.70, -0.90, yBB+0.08, xSIn-0.10, 0.16, 0.082, 0.012, 0.008, '#b84a1e', EXP_S);
+    M.steel.op.ibeamZ(-0.90,  0.30, yBB+0.08, xSIn-0.10, 0.16, 0.082, 0.012, 0.008, '#b84a1e', EXP_S);
+    M.steel.op.ibeamZ( 2.70,  4.50, yBB+0.08, xSIn-0.10, 0.16, 0.082, 0.012, 0.008, '#b84a1e', EXP_S);
+
+    // Stairwell paired edge beams (2× IPE 240 affiancate) at Z = -2.70 (i=6) & Z = +0.30 (i=11)
+    for (const sz of [-2.70, 0.30]) {
+      M.steel.op.ibeamX(xNIn-0.20, xSpC, yBB, sz-0.07, 0.24, 0.12, 0.014, 0.010, '#3b5f82', EXP_S);
+      M.steel.op.ibeamX(xNIn-0.20, xSpC, yBB, sz+0.07, 0.24, 0.12, 0.014, 0.010, '#3b5f82', EXP_S);
+    }
+    // Purple Stairwell Header Beam T3 (HEB 240) at X = -1.50 (2.42 m from spine!)
+    M.steel.op.ibeamZ(-2.64, 0.24, yBB, -1.50, 0.24, 0.24, 0.018, 0.012, '#8b5cf6', EXP_S);
+
+    // Exact 22 beam grid lines (i = 0..21, z = -6.30 + i * 0.60)
+    const nIntercept = new Set([2, 3, 14, 15, 16]);
+    const sIntercept = new Set([2, 7, 8, 10, 16, 17]);
+    const spliceIdx  = new Set([0, 1, 2, 3, 4, 5, 6, 11, 12, 13, 14, 15, 16, 17]); // EXACT 14 splices!
+
+    for (let i = 0; i < 22; i++) {
+      const zc = Number((-6.30 + i * 0.60).toFixed(2));
+      const isStairEdge = (i === 6 || i === 11);
+      const isInStair   = (i >= 7 && i <= 10);
+      const isAtRidge   = (i === 9 || i === 10); // Setto del colmo (118×37 cm): 2 beams on steel brackets!
+      const isNorthActive = (i <= 19);           // North ends at Z = +5.40 (above TERRAZZO)!
+
+      // NORTH BEAM (IPE 240)
+      if (isNorthActive && !isStairEdge) {
+        const xW = i >= 12 ? xNRecIn : xNIn;
+        const xStart = isInStair ? -1.42 : (nIntercept.has(i) ? xW + 0.12 : xW - 0.20);
+        const xEnd   = isAtRidge ? xSp0 - 0.02 : xSpC - 0.01;
+        M.steel.op.ibeamX(xStart, xEnd, yBB, zc, 0.24, 0.12, 0.014, 0.010, '#3b5f82', EXP_S);
+
+        // Bearing plate + 2× M16 red marker if bearing on solid masonry
+        if (!isInStair && !nIntercept.has(i)) {
+          M.anchors.op.box(xW-0.12, yBB-0.012, zc, 0.24, 0.022, 0.24, '#ef4444', EXP_A, 4, false);
+        }
+        // Steel bracket at Setto del colmo
+        if (isAtRidge) M.steel.op.box(xSp0-0.08, yBB-0.04, zc, 0.18, 0.08, 0.18, '#f59e0b', EXP_S, 4, true);
+      }
+
+      // SOUTH BEAM (IPE 160 on 8 cm riser) — runs all 22 lines down to Z = +6.30!
+      const xSEnd   = sIntercept.has(i) ? xSIn - 0.12 : xSIn + 0.20;
+      const xSStart = isAtRidge ? xSp1 + 0.02 : xSpC + 0.01;
+      M.steel.op.ibeamX(xSStart, xSEnd, yBB+0.08, zc, 0.16, 0.082, 0.012, 0.008, '#6c91b3', EXP_S);
+
+      if (!isAtRidge) M.steel.op.box(xSpC+0.10, yBB+0.04, zc, 0.20, 0.08, 0.12, '#4d6f8e', EXP_S, 4, false);
+      else M.steel.op.box(xSp1+0.08, yBB+0.02, zc, 0.18, 0.12, 0.16, '#f59e0b', EXP_S, 4, true);
+
+      if (!sIntercept.has(i)) {
+        M.anchors.op.box(xSIn+0.12, yBB+0.068, zc, 0.24, 0.022, 0.24, '#ef4444', EXP_A, 4, false);
+      }
+
+      // EXACT 14 Orange Bolted Continuity Splices over the Spine!
+      if (spliceIdx.has(i)) {
+        M.steel.op.box(xSpC, yBB+0.16, zc, 0.30, 0.09, 0.044, '#f59e0b', EXP_S, 4, true);
+      }
+
+      // Blue Ø12 Wall Tie Bars & Spine Spinotti (midway between beams, NEVER over windows!)
+      if (i < 21) {
+        const zm = zc + 0.30;
+        const xWN = i >= 12 ? xNRecIn : xNIn;
+        if (i <= 18 && !nIntercept.has(i) && !nIntercept.has(i+1)) {
+          M.anchors.op.bar([xWN-0.24, yBT+0.01, zm], [xWN+0.55, yBT+0.06, zm], 0.018, '#2563eb', EXP_A);
+        }
+        if (!sIntercept.has(i) && !sIntercept.has(i+1)) {
+          M.anchors.op.bar([xSIn+0.24, yBT+0.01, zm], [xSIn-0.55, yBT+0.06, zm], 0.018, '#2563eb', EXP_A);
+        }
+        if (i !== 9 && i !== 10 && i <= 18) {
+          M.anchors.op.bar([xSpC, yBB-0.22, zm], [xSpC, yBT+0.08, zm], 0.020, '#2563eb', EXP_A);
+        }
+      }
+    }
+
+    // ------------------------------------------------------------------
+    // LAYER 4: CORRUGATED DECK H55, LC 25/28 SLAB & FINISHES (Tav. P10-B)
+    // ------------------------------------------------------------------
+    const addDeck = (x0,x1,z0,z1) => {
+      M.deck.op.box((x0+x1)*0.5, yBT+0.008, (z0+z1)*0.5, x1-x0, 0.014, z1-z0, '#c0ccd9', EXP_D, 4, false);
+      for (let x=x0+0.20; x<x1-0.12; x+=0.38) M.deck.op.box(x, yBT+0.030, (z0+z1)*0.5, 0.14, 0.044, z1-z0, '#dde5ee', EXP_D, 4, false);
+    };
+    addDeck(xNIn+0.02, xSp0-0.02, zTopIn+0.02, -2.72);
+    addDeck(-1.46, xSp0-0.02, -2.68, 0.28);
+    addDeck(xNRecIn+0.02, xSp0-0.02, 0.32, zNorthEndIn-0.02);
+    addDeck(xSp1+0.02, xSIn-0.02, zTopIn+0.02, zBotIn-0.02);
+
+    // Concrete topping LC 25/28 + Spine Ring Beam (Cordolo 40 cm)
+    M.concrete.op.box(xSpC, (yBB+yCT)*0.5, -4.0, 0.40, yCT-yBB, 5.6, '#848f9c', EXP_C, 5, true);
+    M.concrete.op.box(xSpC, (yBB+yCT)*0.5,  3.5, 0.40, yCT-yBB, 6.6, '#848f9c', EXP_C, 5, true);
+    M.concrete.op.box(-2.45, yDT+0.025, -4.78, 6.70, 0.05, 4.12, '#9aa4b2', EXP_C, 5, true);
+    M.concrete.op.box(-0.26, yDT+0.025, -1.20, 2.38, 0.05, 2.96, '#9aa4b2', EXP_C, 5, true);
+    M.concrete.op.box(-2.22, yDT+0.025,  2.85, 6.24, 0.05, 5.04, '#9aa4b2', EXP_C, 5, true);
+    M.concrete.op.box( 3.58, yDT+0.025,  0.00, 4.48, 0.05, 13.70,'#9aa4b2', EXP_C, 5, true);
+
+    // Finishes cutaway (Massetto impianti 5 cm, fibrogesso + anticalpestio 3 cm, parquet 1.5 cm, drywall REI 3 cm)
+    M.finish.op.box(-2.45, yCT+0.025, -4.78, 6.64, 0.05, 4.00, '#b5aea5', EXP_F*0.86, 5, true);
+    M.finish.op.box( 3.58, yCT+0.025, -4.78, 4.42, 0.05, 4.00, '#b5aea5', EXP_F*0.86, 5, true);
+    M.finish.op.box(-2.45, yCT+0.068, -4.95, 6.56, 0.03, 3.40, '#e3e0d8', EXP_F*0.94, 0, false);
+    M.finish.op.box(-2.45, yCT+0.092, -5.10, 6.50, 0.018, 2.90, '#c79663', EXP_F, 1, true);
+    M.finish.op.box( 3.58, yCT+0.092, -5.10, 4.34, 0.018, 2.90, '#c79663', EXP_F, 1, true);
+    M.finish.op.box(-2.45, ySoff+0.015, -4.95, 6.64, 0.03, 3.40, '#f8fafc', -0.45, 0, true);
+
+    // ------------------------------------------------------------------
+    // LAYER 5: SHORING PROPS & RIDGE TOWERS (EXACT TAV. P11 & P10-E!)
+    // ------------------------------------------------------------------
+    // Blue shoring props under 1st floor slab (2 rows North at 1/3 & 2/3, 1 row South at midspan) + in column in Interrato!
+    for (const px of [-3.60, -1.35, 3.55]) {
+      M.shoring.op.box(px, yP1-0.28, -4.8, 0.14, 0.14, 3.8, '#d97706', 0, 1, false);
+      M.shoring.op.box(px, yP1-0.28,  2.8, 0.14, 0.14, 4.6, '#d97706', 0, 1, false);
+      for (let pz = -6.0; pz <= 5.0; pz += 1.2) {
+        if (px < 0 && pz > -2.8 && pz < 0.4) continue;
+        // Piano Terra prop
+        M.shoring.op.bar([px, yPT+0.22, pz], [px, yP1-0.30, pz], 0.035, '#2563eb', 0);
+        M.shoring.op.box(px, yPT+0.22, pz, 0.28, 0.04, 0.28, '#d97706', 0, 1, false);
+        // Interrato prop in column beneath North side (per Tav. P11 #4!)
+        if (px < 0) M.shoring.op.bar([px, yBase+0.12, pz], [px, yPT-0.02, pz], 0.035, '#3b82f6', 0);
+      }
+    }
+    // 2 RED cautionary shoring towers flanking Setto del colmo (from Piano Primo yP1 up to roof ridge!)
+    for (const tx of [xSpC - 0.92, xSpC + 0.92]) {
+      const tz = -0.60, hw = 0.36;
+      const cs = [[tx-hw,tz-hw],[tx+hw,tz-hw],[tx+hw,tz+hw],[tx-hw,tz+hw]];
+      for (const [cx,cz] of cs) M.shoring.op.bar([cx, yP1+0.05, cz], [cx, yRidge-0.15, cz], 0.034, '#dc2626', 0);
+      for (let y = 1.4; y < yRidge-0.5; y += 1.8) {
+        for (let j=0;j<4;j++) M.shoring.op.bar([cs[j][0],y,cs[j][1]], [cs[(j+1)%4][0],y,cs[(j+1)%4][1]], 0.020, '#dc2626', 0);
+      }
+      M.shoring.op.box(tx, yP1+0.04, tz, 0.90, 0.06, 0.90, '#d97706', 0, 1, false);
+    }
+
+    // ------------------------------------------------------------------
+    // LAYER 6: SETTO DEL COLMO (118×37 cm), ATTIC KNEE WALLS & ROOF (Tav. P11)
+    // ------------------------------------------------------------------
+    M.roof.op.box(xSpC, 4.90, -0.60, 0.37, 3.20, 1.18, '#7c3f2c', 0, 5, true);
+    // Attic perimeter knee walls (from yBT up to eave yRoofEave)
+    const hAttW = yRoofEave - yBT;
+    M.roof.op.box(-6.06, yBT+hAttW*0.5, (zTopOut+zRecX)*0.5, 0.48, hAttW, zRecX-zTopOut, '#e2ddd4', EXP_R*0.4, 5, true);
+    M.roof.op.box(-5.61, yBT+hAttW*0.5, (zRecX+zNorthEndOut)*0.5, 0.48, hAttW, zNorthEndOut-zRecX, '#e2ddd4', EXP_R*0.4, 5, true);
+    M.roof.op.box( 6.07, yBT+hAttW*0.5, 0.0, 0.48, hAttW, zBotOut-zTopOut, '#e2ddd4', EXP_R*0.4, 5, true);
+    // Ridge beam (trave di colmo) + Two-slope pitched roof (cutaway on South-bottom so attic interior stays readable)
+    M.roof.op.box(xSpC, yRidge, 0.0, 0.24, 0.28, 15.0, '#7c5334', EXP_R, 1, true);
+    M.roof.op.roofSlope(-6.55, yRoofEave, xSpC, yRidge+0.12, -7.55, 5.95, 0.16, '#9e533c', EXP_R);
+    M.roof.op.roofSlope(xSpC, yRidge+0.12, 6.55, yRoofEave, -7.55, 7.55, 0.16, '#9e533c', EXP_R);
+
+    sceneBounds = { minX:-7.0, maxX:7.0, minZ:-8.0, maxZ:8.0, cx:0, cy:1.2, cz:0, rad:14.5 };
+    return finishMap(M);
+  }
+
+  /* ---- EXACT 1:10 DETAIL: WALL POCKET (TAV. P10-C) ---- */
+  function buildDetailPocket() {
+    const M = makeMap();
+    M.lower.op.box(0.1, -0.49, 0.05, 2.2, 0.06, 2.0, '#d2cfc8', 0, 0, false);
+    M.walls.op.box(-0.50, 0.15, 0.05, 0.20, 1.20, 1.20, '#dfd8cc', 0, 5, true, '#ffffff');
+    M.walls.op.box(-0.275,-0.225, 0.05, 0.25, 0.45, 1.20, '#dfd8cc', 0, 5, true);
+    M.walls.op.box(-0.275, 0.55, 0.05, 0.25, 0.40, 1.20, '#dfd8cc', 0, 5, true, '#ffffff');
+    M.walls.op.box(-0.275, 0.175,-0.35, 0.25, 0.35, 0.40, '#dfd8cc', 0, 5, true);
+    M.walls.op.box(-0.275, 0.175, 0.40, 0.25, 0.35, 0.50, '#dfd8cc', 0, 5, true);
+
+    M.anchors.op.box(-0.26, 0.01, 0.0, 0.22, 0.02, 0.28, '#94a3b8', 0.05, 5, true);
+    M.anchors.op.box(-0.25, 0.028, 0.0, 0.20, 0.015, 0.25, '#d1d5db', 0.12, 4, true);
+    for (const rz of [-0.085, 0.085]) {
+      M.anchors.op.bar([-0.25,-0.27,rz],[-0.25,0.088,rz], 0.010, '#ef4444', 0.15);
+      M.anchors.op.box(-0.25, 0.062, rz, 0.032, 0.016, 0.032, '#1e293b', 0.18, 4, true);
+    }
+    M.steel.op.ibeamX(-0.35, 0.85, 0.035, 0.0, 0.24, 0.12, 0.012, 0.008, '#3b5f82', 0.24);
+    M.steel.op.ibeamX(-0.15, 0.85, 0.035, 0.60, 0.24, 0.12, 0.012, 0.008, '#5a82a6', 0.24);
+
+    // Ø12 angled 30° bar + 2Ø10 edge bars
+    M.anchors.op.bar([-0.41,0.185,0.30],[-0.14,0.34,0.30], 0.009, '#2563eb', 0.36);
+    M.anchors.op.bar([-0.14,0.34,0.30],[ 0.48,0.34,0.30], 0.009, '#2563eb', 0.36);
+    M.anchors.op.bar([-0.06,0.35,-0.50],[-0.06,0.35,0.62], 0.007, '#2563eb', 0.42);
+    M.anchors.op.bar([ 0.04,0.35,-0.50],[ 0.04,0.35,0.62], 0.007, '#2563eb', 0.42);
+
+    for (let x=-0.08;x<=0.78;x+=0.18) {
+      M.deck.op.box(x,0.278,0.14,0.09,0.006,1.02,'#b6c4d4',0.48,4,false);
+      M.deck.op.box(x+0.09,0.305,0.14,0.075,0.052,1.02,'#dde5ee',0.48,4,true);
+    }
+    for (const cx of [-0.08,0.10,0.28,0.46,0.64]) M.deck.op.box(cx,0.322,0.0,0.024,0.095,0.032,'#ef4444',0.52,4,true);
+
+    M.concrete.op.box(0.32, 0.355, 0.36, 0.94, 0.052, 0.54, '#95a0ae', 0.72, 5, true);
+    M.finish.op.box(0.42, 0.405, 0.44, 0.70, 0.05, 0.36, '#b8b0a6', 0.95, 5, true);
+    M.finish.op.box(0.50, 0.455, 0.47, 0.50, 0.024, 0.26, '#c79663', 1.12, 1, true);
+
+    sceneBounds = { minX:-0.8, maxX:1.0, minZ:-0.7, maxZ:0.8, cx:0.1, cy:0.2, cz:0.05, rad:1.7 };
+    return finishMap(M);
+  }
+
+  /* ---- EXACT 1:10 DETAIL: SPINE SPLICE & RING BEAM (TAV. P10-D) ---- */
+  function buildDetailSpine() {
+    const M = makeMap();
+    M.lower.op.box(0, -0.49, 0, 2.5, 0.06, 1.8, '#d2cfc8', 0, 0, false);
+    M.walls.op.box(0, -0.225, 0, 0.45, 0.45, 1.15, '#cfc4b4', 0, 5, true);
+    M.anchors.op.box(0, 0.01, 0, 0.40, 0.02, 1.12, '#94a3b8', 0.05, 5, true);
+    M.anchors.op.box(0, 0.026, 0, 0.40, 0.012, 1.12, '#d1d5db', 0.12, 4, true);
+
+    M.steel.op.ibeamX(-0.95, -0.008, 0.032, 0.0, 0.24, 0.12, 0.012, 0.008, '#3b5f82', 0.24);
+    M.steel.op.ibeamX( 0.008, 0.95, 0.112, 0.0, 0.16, 0.082, 0.010, 0.007, '#6c91b3', 0.24);
+    M.steel.op.box(0.105, 0.072, 0.0, 0.19, 0.08, 0.12, '#4d6f8e', 0.22, 4, true);
+    M.steel.op.box(0.0, 0.192, -0.010, 0.28, 0.085, 0.009, '#f59e0b', 0.28, 4, true);
+    M.steel.op.box(0.0, 0.192,  0.010, 0.28, 0.085, 0.009, '#f59e0b', 0.28, 4, true);
+    for (const bx of [-0.105,-0.045,0.045,0.105]) for (const by of [0.168,0.216]) M.steel.op.bar([bx,by,-0.025],[bx,by,0.025], 0.009, '#1e293b', 0.28);
+
+    for (const sz of [-0.30, 0.30]) {
+      M.anchors.op.bar([0,-0.26,sz],[0,0.34,sz], 0.009, '#2563eb', 0.36);
+      M.anchors.op.bar([0,0.34,sz],[-0.32,0.34,sz], 0.009, '#2563eb', 0.36);
+    }
+    for (const bx of [-0.12, 0.12]) {
+      M.anchors.op.bar([bx,0.35,-0.55],[bx,0.35,0.55], 0.008, '#ef4444', 0.44);
+      M.anchors.op.bar([bx,0.14,-0.55],[bx,0.14,0.55], 0.008, '#ef4444', 0.38);
+    }
+    for (const bz of [-0.40,-0.20,0.0,0.20,0.40]) M.anchors.op.bar([-0.72,0.365,bz],[0.72,0.365,bz], 0.005, '#2563eb', 0.66);
+
+    for (let x=-0.90;x<=-0.26;x+=0.18) { M.deck.op.box(x,0.276,0,0.09,0.006,1.08,'#b6c4d4',0.48,4,false); M.deck.op.box(x+0.09,0.303,0,0.075,0.052,1.08,'#dde5ee',0.48,4,true); }
+    for (let x= 0.26;x<= 0.88;x+=0.18) { M.deck.op.box(x,0.276,0,0.09,0.006,1.08,'#b6c4d4',0.48,4,false); M.deck.op.box(x+0.09,0.303,0,0.075,0.052,1.08,'#dde5ee',0.48,4,true); }
+    M.concrete.op.box(0.0, 0.205, -0.33, 0.40, 0.35, 0.44, '#8893a1', 0.72, 5, true);
+    M.concrete.op.box(0.0, 0.354, -0.33, 1.88, 0.052, 0.44, '#95a0ae', 0.72, 5, true);
+
+    sceneBounds = { minX:-1.1, maxX:1.1, minZ:-0.7, maxZ:0.7, cx:0, cy:0.2, cz:0, rad:1.9 };
+    return finishMap(M);
+  }
+
+  /* ---- EXACT 1:10 DETAIL: FLUSH WINDOW HEADER BEAM (TAV. P10-F) ---- */
+  function buildDetailWindow() {
+    const M = makeMap();
+    M.lower.op.box(0, -0.92, 0.15, 3.0, 0.06, 2.6, '#d2cfc8', 0, 0, false);
+    M.walls.op.box(-0.875,-0.25,-0.65, 0.75, 1.25, 0.45, '#e2ddd4', 0, 5, true, '#ffffff');
+    M.walls.op.box( 0.875,-0.25,-0.65, 0.75, 1.25, 0.45, '#e2ddd4', 0, 5, true, '#ffffff');
+    M.walls.op.box( 0.0,  0.16,-0.65, 1.00, 0.44, 0.45, '#d5d0c7', 0, 5, true, '#ffffff');
+    M.walls.tr.box( 0.0, -0.48,-0.65, 0.92, 0.82, 0.05, [0.45,0.75,0.95,0.34], 0, 0, false);
+    M.walls.op.box( 0.0, -0.08,-0.65, 1.00, 0.05, 0.14, '#334155', 0, 4, false);
+    M.finish.op.box(0.0, -0.035, 0.25, 2.20, 0.03, 1.30, '#f8fafc', -0.45, 0, true);
+
+    M.steel.op.ibeamZ(-0.63, 1.10, 0.0, -0.90, 0.24, 0.12, 0.012, 0.008, '#3b5f82', 0.22);
+    M.steel.op.ibeamZ(-0.63, 1.10, 0.0,  0.90, 0.24, 0.12, 0.012, 0.008, '#3b5f82', 0.22);
+    M.steel.op.ibeamX(-0.89, 0.89, 0.0, -0.33, 0.24, 0.12, 0.012, 0.008, '#b84a1e', 0.26, 0.075, 0.075);
+
+    for (const cx of [-0.30, 0.30]) {
+      M.steel.op.ibeamZ(-0.32, 1.10, 0.0, cx, 0.24, 0.12, 0.012, 0.008, '#3b5f82', 0.32, 0.075, 0.0);
+      for (const s of [-1, 1]) {
+        M.anchors.op.box(cx+s*0.010, 0.12, -0.275, 0.010, 0.16, 0.08, '#f59e0b', 0.32, 4, true);
+        M.anchors.op.box(cx+s*0.045, 0.12, -0.318, 0.08, 0.16, 0.010, '#f59e0b', 0.32, 4, true);
+      }
+    }
+    for (let z=-0.36;z<=0.96;z+=0.20) {
+      M.deck.op.box(0.45,0.244,z,1.35,0.006,0.09,'#b6c4d4',0.56,4,false);
+      M.deck.op.box(0.45,0.270,z+0.10,1.35,0.052,0.08,'#dde5ee',0.56,4,true);
+    }
+    M.concrete.op.box(0.55, 0.322, 0.35, 1.15, 0.052, 1.35, '#95a0ae', 0.78, 5, true);
+
+    sceneBounds = { minX:-1.4, maxX:1.4, minZ:-1.0, maxZ:1.2, cx:0, cy:0.1, cz:0.1, rad:2.4 };
+    return finishMap(M);
+  }
+
+  /* ---- EXACT SIDE-BY-SIDE COMPARISON (TAV. P12 + P12-B + P12-C) ---- */
+  function buildCompare() {
+    const M = makeMap();
+    M.lower.op.box(0, -0.04, 0, 4.6, 0.06, 2.5, '#d2cfc8', -0.2, 0, false);
+    M.lower.op.line([-2.15,0.56,-0.85],[2.15,0.56,-0.85],[0.88,0.22,0.22,0.95],0);
+
+    // LEFT: ACCIAIO 47 cm
+    const oxS = -1.15;
+    M.walls.op.box(oxS, 0.18, -0.82, 1.80, 0.76, 0.30, '#e2ddd4', 0, 5, true, '#ffffff');
+    M.finish.op.box(oxS, 0.015, 0.05, 1.65, 0.03, 1.40, '#f8fafc', -0.25, 0, true);
+    for (const dx of [-0.60,0,0.60]) M.steel.op.ibeamZ(-0.78,0.82,0.03,oxS+dx,0.24,0.12,0.012,0.008,'#3b5f82',0.18);
+    for (let z=-0.64;z<=0.68;z+=0.20) {
+      M.deck.op.box(oxS,0.274,z,1.65,0.006,0.09,'#b6c4d4',0.42,4,false);
+      M.deck.op.box(oxS,0.300,z+0.10,1.65,0.052,0.08,'#dde5ee',0.42,4,true);
+    }
+    M.concrete.op.box(oxS, 0.350, -0.10, 1.62, 0.05, 1.15, '#95a0ae', 0.64, 5, true);
+    M.finish.op.box(oxS, 0.400, -0.22, 1.56, 0.05, 0.88, '#b8b0a6', 0.84, 5, true);
+    M.finish.op.box(oxS, 0.460, -0.36, 1.46, 0.020, 0.58, '#c79663', 1.06, 1, true);
+
+    // RIGHT: TRAVETTI & PIGNATTE 42 cm + TRAVE R (25×31) + GIUNTO POLISTIROLO 2 cm (Tav. P12-C)
+    const oxC = 1.15;
+    M.walls.op.box(oxC-0.65, 0.18, -0.82, 0.50, 0.76, 0.30, '#e2ddd4', 0, 5, true, '#ffffff');
+    M.walls.op.box(oxC+0.65, 0.18, -0.82, 0.50, 0.76, 0.30, '#e2ddd4', 0, 5, true, '#ffffff');
+    M.walls.op.box(oxC, 0.40, -0.82, 0.80, 0.32, 0.30, '#d5d0c7', 0, 5, true, '#ffffff');
+    M.walls.tr.box(oxC, 0.02, -0.82, 0.76, 0.42, 0.05, [0.45,0.75,0.95,0.34], 0, 0, false);
+    M.finish.op.box(oxC, 0.008, 0.05, 1.65, 0.015, 1.40, '#f3efe6', -0.22, 0, true);
+    M.anchors.op.box(oxC, 0.17, -0.66, 0.88, 0.31, 0.025, '#ffffff', 0.20, 0, true); // 2 cm polystyrene joint!
+    M.concrete.op.box(oxC, 0.17, -0.52, 1.10, 0.31, 0.25, '#8f98a6', 0.26, 5, true); // Trave R 25×31
+    M.concrete.op.box(oxC-0.68, 0.17, 0.02, 0.25, 0.31, 1.62, '#828d9c', 0.22, 5, true); // Trave T
+    M.concrete.op.box(oxC+0.68, 0.17, 0.02, 0.25, 0.31, 1.62, '#828d9c', 0.22, 5, true); // Trave T
+    for (const px of [-0.45,0,0.45]) for (let pz=-0.18;pz<=0.65;pz+=0.26) M.deck.op.box(oxC+px,0.145,pz,0.36,0.26,0.24,'#c4623e',0.38,5,true);
+    M.concrete.op.box(oxC, 0.300, -0.08, 1.62, 0.05, 1.15, '#95a0ae', 0.62, 5, true);
+    M.finish.op.box(oxC, 0.350, -0.22, 1.56, 0.05, 0.88, '#b8b0a6', 0.82, 5, true);
+    M.finish.op.box(oxC, 0.410, -0.36, 1.46, 0.020, 0.58, '#c79663', 1.04, 1, true);
+
+    sceneBounds = { minX:-2.3, maxX:2.3, minZ:-1.2, maxZ:1.2, cx:0, cy:0.25, cz:0, rad:3.4 };
+    return finishMap(M);
+  }
+
+  function loadScene(name) {
+    state.scene = name;
+    if (name === 'building') buildBuilding();
+    else if (name === 'pocket') buildDetailPocket();
+    else if (name === 'spine') buildDetailSpine();
+    else if (name === 'window') buildDetailWindow();
+    else if (name === 'compare') buildCompare();
+  }
+
+  /* ============================================================================
+     5. SMOOTH CAMERA + ON-DEMAND SHADOW BAKING (ZERO LAG!)
+     ============================================================================ */
+
+  const cam = { az:-0.22, el:0.24, dist:24.5, tx:0, ty:1.5, tz:-1.2, tAz:-0.22, tEl:0.24, tDist:24.5, tTx:0, tTy:1.5, tTz:-1.2 };
+  function flyTo(t) { cam.tAz=t.az; cam.tEl=t.el; cam.tDist=t.dist; cam.tTx=t.tx; cam.tTy=t.ty; cam.tTz=t.tz; frameDirty=true; }
+
+  let dragMode=null, lx=0, ly=0, ptrs=new Map(), lPinch=0;
+  canvas.addEventListener('contextmenu', e=>e.preventDefault());
+  canvas.addEventListener('pointerdown', e=>{
+    canvas.setPointerCapture(e.pointerId);
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY});
+    if(ptrs.size===1){ dragMode=(e.button===2||e.shiftKey)?'pan':'orbit'; lx=e.clientX; ly=e.clientY; }
+    else if(ptrs.size===2){ const a=[...ptrs.values()]; lPinch=Math.hypot(a[0].x-a[1].x, a[0].y-a[1].y); }
+  });
+  canvas.addEventListener('pointermove', e=>{
+    if(!ptrs.has(e.pointerId)) return;
+    ptrs.set(e.pointerId, {x:e.clientX, y:e.clientY}); frameDirty=true;
+    if(ptrs.size===2){ const a=[...ptrs.values()], d=Math.hypot(a[0].x-a[1].x,a[0].y-a[1].y); if(lPinch>0) cam.tDist=Math.max(0.8,Math.min(42,cam.tDist*(lPinch/d))); lPinch=d; return; }
+    const dx=e.clientX-lx, dy=e.clientY-ly; lx=e.clientX; ly=e.clientY;
+    if(dragMode==='orbit'){ cam.tAz-=dx*0.007; cam.tEl=Math.max(-0.4,Math.min(1.50,cam.tEl+dy*0.007)); }
+    else if(dragMode==='pan'){ const sp=cam.dist*0.0014; cam.tTx-=Math.cos(cam.az)*dx*sp; cam.tTz+=Math.sin(cam.az)*dx*sp; cam.tTy+=dy*sp; }
+  });
+  const endP=e=>{ ptrs.delete(e.pointerId); if(!ptrs.size) dragMode=null; };
+  canvas.addEventListener('pointerup', endP);
+  canvas.addEventListener('pointercancel', endP);
+  canvas.addEventListener('wheel', e=>{ e.preventDefault(); cam.tDist=Math.max(0.8,Math.min(42,cam.tDist*(e.deltaY>0?1.11:0.90))); frameDirty=true; }, {passive:false});
+  window.addEventListener('resize', ()=>{ frameDirty=true; });
+
+  function getClipVal() {
+    if (state.clipAxis === 1) return sceneBounds.minX + (sceneBounds.maxX - sceneBounds.minX) * (state.clipPct / 100);
+    if (state.clipAxis === 2) return sceneBounds.minZ + (sceneBounds.maxZ - sceneBounds.minZ) * (state.clipPct / 100);
+    return 9999;
+  }
+
+  function bakeShadow(sunDir, clipVal) {
+    const b = sceneBounds;
+    const le = [b.cx+sunDir[0]*b.rad*2.2, b.cy+sunDir[1]*b.rad*2.2, b.cz+sunDir[2]*b.rad*2.2];
+    lightMVP = mat4Mul(mat4Ortho(-b.rad, b.rad, -b.rad, b.rad, 0.1, b.rad*5.0), mat4Look(le, [b.cx,b.cy,b.cz], [0,1,0]));
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+    gl.viewport(0, 0, SH_SIZE, SH_SIZE);
+    gl.clearColor(1,1,1,1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.disable(gl.BLEND); gl.depthMask(true);
+
+    gl.useProgram(progSh);
+    gl.uniformMatrix4fv(lSh.uLightMVP, false, lightMVP);
+    gl.uniform1f(lSh.uExplode, state.explode);
+    gl.uniform1i(lSh.uClipAxis, state.clipAxis);
+    gl.uniform1f(lSh.uClipVal, clipVal);
+
+    for (const k of ALL_LAYERS) {
+      if (!state.layers[k]) continue;
+      const m = sceneMeshes[k] && sceneMeshes[k].op; if (!m || !m.triN) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(lSh.aPos); gl.vertexAttribPointer(lSh.aPos,3,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.e); gl.enableVertexAttribArray(lSh.aExp); gl.vertexAttribPointer(lSh.aExp,1,gl.FLOAT,false,0,0);
+      gl.drawArrays(gl.TRIANGLES, 0, m.triN);
+    }
+    gl.disableVertexAttribArray(lSh.aPos); gl.disableVertexAttribArray(lSh.aExp);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    shadowDirty = false;
+  }
+
+  const labelLayer = document.getElementById('labelLayer');
+  const compassNeedle = document.getElementById('compassNeedle');
+  let labelNodes = [];
+
+  function rebuildLabels() {
+    labelLayer.innerHTML = ''; labelNodes = [];
+    if (state.scene === 'building') {
+      for (const z of PDF_ZONES) {
+        const d = document.createElement('div');
+        d.className = 'label-3d label-zone';
+        d.textContent = z.text;
+        labelLayer.appendChild(d);
+        labelNodes.push({ pos: z.pos, el: d, expMul: 0 });
+      }
+    }
+    const st = TOUR_STEPS[state.stepIdx];
+    const showStepCallouts = st && (st.scene === state.scene || (st.id === 6 && (state.scene === 'pocket' || state.scene === 'spine')));
+    if (showStepCallouts && st.callouts) {
+      const list = (st.id === 6 && state.scene === 'spine')
+        ? [{ text: 'Coprigiunto 8×M16 + rialzo 8 cm', pos: [0.0, 0.25, 0.0] }, { text: 'Cordolo armato 40 cm + 4Ø12', pos: [0.0, 0.42, -0.25] }, { text: 'Piatto continuo 400×12', pos: [0.0, 0.05, 0.35] }]
+        : st.callouts;
+      for (const c of list) {
+        const d = document.createElement('div');
+        d.className = 'label-3d label-callout';
+        d.textContent = c.text;
+        labelLayer.appendChild(d);
+        labelNodes.push({ pos: c.pos, el: d, expMul: 0.35 });
+      }
+    }
+    frameDirty = true;
+  }
+
+  function renderFrame() {
+    requestAnimationFrame(renderFrame);
+    const diff = Math.abs(cam.tAz-cam.az)+Math.abs(cam.tEl-cam.el)+Math.abs(cam.tDist-cam.dist)+Math.abs(cam.tTx-cam.tx)+Math.abs(cam.tTy-cam.ty)+Math.abs(cam.tTz-cam.tz);
+    if (diff > 0.0008) {
+      const k = 0.16;
+      cam.az+=(cam.tAz-cam.az)*k; cam.el+=(cam.tEl-cam.el)*k; cam.dist+=(cam.tDist-cam.dist)*k;
+      cam.tx+=(cam.tTx-cam.tx)*k; cam.ty+=(cam.tTy-cam.ty)*k; cam.tz+=(cam.tTz-cam.tz)*k;
+      frameDirty = true;
+    }
+    if (!frameDirty && !shadowDirty) return;
+    frameDirty = false;
+
+    const dpr = Math.min(window.devicePixelRatio || 1, 1.25);
+    const cw = canvas.clientWidth, ch = canvas.clientHeight;
+    const tw = Math.floor(cw*dpr), th = Math.floor(ch*dpr);
+    if (canvas.width !== tw || canvas.height !== th) { canvas.width = tw; canvas.height = th; }
+
+    const sRaw = [0.55, 0.82, 0.42], sl = Math.hypot(...sRaw);
+    const sunDir = [sRaw[0]/sl, sRaw[1]/sl, sRaw[2]/sl];
+    const clipVal = getClipVal();
+
+    if (shadowDirty) bakeShadow(sunDir, clipVal);
+
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (state.darkBg) gl.clearColor(0.10, 0.13, 0.19, 1.0);
+    else gl.clearColor(0.935, 0.925, 0.905, 1.0); // Crisp architectural studio drafting paper
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+    const eye = [
+      cam.tx + cam.dist * Math.cos(cam.el) * Math.sin(cam.az),
+      cam.ty + cam.dist * Math.sin(cam.el),
+      cam.tz + cam.dist * Math.cos(cam.el) * Math.cos(cam.az)
+    ];
+    const mvp = mat4Mul(mat4Persp(36*Math.PI/180, canvas.width/Math.max(1,canvas.height), 0.1, 120), mat4Look(eye, [cam.tx,cam.ty,cam.tz], [0,1,0]));
+
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+    gl.useProgram(progMn);
+    gl.uniformMatrix4fv(lMn.uMVP, false, mvp);
+    gl.uniformMatrix4fv(lMn.uLightMVP, false, lightMVP);
+    gl.uniform1f(lMn.uExplode, state.explode);
+    gl.uniform1i(lMn.uShadowMap, 0);
+    gl.uniform1f(lMn.uTexel, 1.0 / SH_SIZE);
+    gl.uniform3f(lMn.uCamPos, eye[0], eye[1], eye[2]);
+    gl.uniform3f(lMn.uSunDir, sunDir[0], sunDir[1], sunDir[2]);
+    gl.uniform1f(lMn.uDark, state.darkBg ? 1.0 : 0.0);
+    gl.uniform1i(lMn.uClipAxis, state.clipAxis);
+    gl.uniform1f(lMn.uClipVal, clipVal);
+
+    const drawPart = m => {
+      if (!m || !m.triN) return;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.p); gl.enableVertexAttribArray(lMn.aPos); gl.vertexAttribPointer(lMn.aPos,3,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.n); gl.enableVertexAttribArray(lMn.aNorm); gl.vertexAttribPointer(lMn.aNorm,3,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.c); gl.enableVertexAttribArray(lMn.aCol); gl.vertexAttribPointer(lMn.aCol,4,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.e); gl.enableVertexAttribArray(lMn.aExp); gl.vertexAttribPointer(lMn.aExp,1,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.m); gl.enableVertexAttribArray(lMn.aMat); gl.vertexAttribPointer(lMn.aMat,1,gl.FLOAT,false,0,0);
+      gl.drawArrays(gl.TRIANGLES, 0, m.triN);
+    };
+
+    gl.depthMask(true);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.0, 1.0);
+    for (const k of ALL_LAYERS) if (state.layers[k] && sceneMeshes[k]) drawPart(sceneMeshes[k].op);
+    gl.disable(gl.POLYGON_OFFSET_FILL);
+
+    gl.depthMask(false);
+    for (const k of ALL_LAYERS) if (state.layers[k] && sceneMeshes[k]) drawPart(sceneMeshes[k].tr);
+    gl.depthMask(true);
+
+    gl.disableVertexAttribArray(lMn.aPos); gl.disableVertexAttribArray(lMn.aNorm);
+    gl.disableVertexAttribArray(lMn.aCol); gl.disableVertexAttribArray(lMn.aExp); gl.disableVertexAttribArray(lMn.aMat);
+
+    // Architectural CAD outlines
+    gl.useProgram(progLn);
+    gl.uniformMatrix4fv(lLn.uMVP, false, mvp);
+    gl.uniform1f(lLn.uExplode, state.explode);
+    gl.uniform1i(lLn.uClipAxis, state.clipAxis);
+    gl.uniform1f(lLn.uClipVal, clipVal);
+    for (const k of ALL_LAYERS) {
+      const m = state.layers[k] && sceneMeshes[k] && sceneMeshes[k].op;
+      if (!m || !m.lineN) continue;
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.lp); gl.enableVertexAttribArray(lLn.aPos); gl.vertexAttribPointer(lLn.aPos,3,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.lc); gl.enableVertexAttribArray(lLn.aCol); gl.vertexAttribPointer(lLn.aCol,4,gl.FLOAT,false,0,0);
+      gl.bindBuffer(gl.ARRAY_BUFFER, m.le); gl.enableVertexAttribArray(lLn.aExp); gl.vertexAttribPointer(lLn.aExp,1,gl.FLOAT,false,0,0);
+      gl.drawArrays(gl.LINES, 0, m.lineN);
+    }
+    gl.disableVertexAttribArray(lLn.aPos); gl.disableVertexAttribArray(lLn.aCol); gl.disableVertexAttribArray(lLn.aExp);
+
+    compassNeedle.setAttribute('transform', `rotate(${((cam.az*180/Math.PI)-90).toFixed(1)} 14 14)`);
+    const rMargin = window.innerWidth > 900 ? 380 : 18;
+    for (const item of labelNodes) {
+      const p = proj2D(mvp, item.pos[0], item.pos[1] + state.explode*item.expMul, item.pos[2], cw, ch);
+      if (!p || p.x < 30 || p.x > cw - rMargin || p.y < 58 || p.y > ch - 78) item.el.style.display = 'none';
+      else { item.el.style.display = 'block'; item.el.style.left = p.x.toFixed(0)+'px'; item.el.style.top = p.y.toFixed(0)+'px'; }
+    }
+  }
+
+  /* ============================================================================
+     6. GUIDED TOUR & UI BINDINGS
+     ============================================================================ */
+
+  function syncClipUI() {
+    const labels = ['Off', 'Taglio N–S', 'Taglio E–O'];
+    document.getElementById('btnClipToggle').textContent = labels[state.clipAxis];
+    const sl = document.getElementById('sliderClip');
+    sl.disabled = state.clipAxis === 0;
+    sl.classList.toggle('opacity-40', state.clipAxis === 0);
+    sl.value = state.clipPct;
+  }
+
+  function goToStep(idx) {
+    idx = (idx + TOUR_STEPS.length) % TOUR_STEPS.length;
+    state.stepIdx = idx;
+    const s = TOUR_STEPS[idx];
+
+    if (state.scene !== s.scene) loadScene(s.scene);
+    state.layers = { ...s.layers };
+    state.explode = s.explode;
+    state.clipAxis = s.clipAxis;
+    state.clipPct = s.clipPct;
+
+    document.getElementById('sliderExplode').value = Math.round(s.explode * 100);
+    document.getElementById('valExplode').textContent = Math.round(s.explode * 100) + '%';
+    syncClipUI();
+
+    shadowDirty = true; frameDirty = true;
+    flyTo(s.cam);
+    rebuildLabels();
+    renderExploreLayers();
+
+    document.getElementById('barStepNum').textContent = `Passo ${s.id} di ${TOUR_STEPS.length}`;
+    document.getElementById('barStepTitle').textContent = s.short;
+    document.getElementById('cardStepBadge').textContent = `Passo ${s.id} di ${TOUR_STEPS.length}`;
+    document.getElementById('cardTavRef').textContent = s.tav;
+    document.getElementById('cardTitle').textContent = s.title;
+    document.getElementById('cardPlainText').textContent = s.plain;
+    document.getElementById('cardTakeaway').textContent = s.takeaway;
+
+    // Show pocket/spine toggle on Step 6
+    const subBox = document.getElementById('subSwitchBox');
+    subBox.classList.toggle('hidden', s.id !== 6);
+    if (s.id === 6) {
+      document.getElementById('btnSubPocket').classList.add('active');
+      document.getElementById('btnSubSpine').classList.remove('active');
+    }
+
+    document.getElementById('cardLegend').innerHTML = s.legend.map(([col, title, desc]) => `
+      <div class="flex items-start gap-2 text-xs">
+        <span class="w-3 h-3 rounded-sm mt-0.5 shrink-0 border border-white/25" style="background:${col}"></span>
+        <div class="leading-snug">
+          <div class="font-semibold text-white">${title}</div>
+          <div class="text-[11px] text-slate-300">${desc}</div>
+        </div>
+      </div>
+    `).join('');
+
+    document.getElementById('stepDots').innerHTML = TOUR_STEPS.map((st,i) => `
+      <button data-dot="${i}" class="h-2 rounded-full transition-all ${i===idx?'w-6 bg-amber-400':'w-2 bg-white/25 hover:bg-white/50'}"></button>
+    `).join('');
+    document.querySelectorAll('[data-dot]').forEach(b => b.addEventListener('click', () => goToStep(+b.dataset.dot)));
+
+    document.getElementById('stepList').innerHTML = TOUR_STEPS.map((st,i) => `
+      <button data-st="${i}" class="w-full text-left rounded-xl px-2.5 py-1.5 flex items-center gap-2 border transition ${i===idx?'bg-amber-400/15 border-amber-400/50 text-white':'bg-white/[0.03] border-white/10 text-slate-300 hover:bg-white/[0.08]'}">
+        <span class="w-5 h-5 rounded-full text-[11px] font-bold flex items-center justify-center shrink-0 ${i===idx?'bg-amber-400 text-slate-950':'bg-white/10 text-slate-300'}">${st.id}</span>
+        <span class="text-xs font-medium truncate">${st.short}</span>
+      </button>
+    `).join('');
+    document.querySelectorAll('[data-st]').forEach(b => b.addEventListener('click', () => goToStep(+b.dataset.st)));
+  }
+
+  function renderExploreLayers() {
+    const grid = document.getElementById('layerGrid');
+    grid.innerHTML = EXPLORE_LAYERS.map(l => {
+      const on = state.layers[l.id];
+      return `
+        <button data-lt="${l.id}" class="toggle-tile ${on?'on':''} rounded-xl px-2.5 py-2 text-left flex items-center justify-between gap-1">
+          <span class="text-xs font-semibold text-white truncate">${l.icon} ${l.label}</span>
+          <span class="text-[10px] font-bold ${on?'text-amber-300':'text-slate-500'}">${on?'ON':'OFF'}</span>
+        </button>
+      `;
+    }).join('');
+    grid.querySelectorAll('[data-lt]').forEach(b => {
+      b.addEventListener('click', () => {
+        state.layers[b.dataset.lt] = !state.layers[b.dataset.lt];
+        shadowDirty = true; frameDirty = true;
+        renderExploreLayers();
+      });
+    });
+  }
+
+  // Events
+  document.getElementById('btnStepPrev').addEventListener('click', () => goToStep(state.stepIdx - 1));
+  document.getElementById('btnStepNext').addEventListener('click', () => goToStep(state.stepIdx + 1));
+
+  document.getElementById('btnSubPocket').addEventListener('click', () => {
+    loadScene('pocket');
+    flyTo({ az:-0.74, el:0.44, dist:2.35, tx:0.10, ty:0.22, tz:0.05 });
+    document.getElementById('btnSubPocket').classList.add('active');
+    document.getElementById('btnSubSpine').classList.remove('active');
+    rebuildLabels();
+  });
+  document.getElementById('btnSubSpine').addEventListener('click', () => {
+    loadScene('spine');
+    flyTo({ az:-0.68, el:0.44, dist:2.55, tx:0.0, ty:0.24, tz:0.0 });
+    document.getElementById('btnSubSpine').classList.add('active');
+    document.getElementById('btnSubPocket').classList.remove('active');
+    rebuildLabels();
+  });
+
+  document.getElementById('btnThemeBg').addEventListener('click', e => {
+    state.darkBg = !state.darkBg;
+    e.currentTarget.textContent = state.darkBg ? '🌙 Blueprint' : '☀️ Plastico';
+    frameDirty = true;
+  });
+
+  document.querySelectorAll('[data-cam]').forEach(b => {
+    b.addEventListener('click', () => {
+      const base = TOUR_STEPS[state.stepIdx].cam;
+      if (b.dataset.cam === 'iso') flyTo({ az:-0.76, el:0.56, dist:22.5, tx:0, ty:1.8, tz:0 });
+      else if (b.dataset.cam === 'top') flyTo({ az:0.0, el:1.49, dist:22.5, tx:0, ty:3.0, tz:0 });
+      else if (b.dataset.cam === 'sec') {
+        if (state.scene !== 'building') loadScene('building');
+        state.layers.lower = true; state.layers.shoring = true; state.layers.roof = true;
+        state.clipAxis = 2; state.clipPct = 56; syncClipUI();
+        shadowDirty = true; frameDirty = true;
+        flyTo({ az:0.0, el:0.05, dist:23.0, tx:0, ty:1.2, tz:-1.0 });
+        renderExploreLayers();
+      }
+    });
+  });
+  document.getElementById('btnResetCam').addEventListener('click', () => flyTo(TOUR_STEPS[state.stepIdx].cam));
+
+  document.getElementById('sliderExplode').addEventListener('input', e => {
+    const v = +e.target.value; state.explode = v / 100;
+    document.getElementById('valExplode').textContent = v + '%';
+    shadowDirty = true; frameDirty = true;
+  });
+
+  document.getElementById('btnClipToggle').addEventListener('click', () => {
+    state.clipAxis = (state.clipAxis + 1) % 3;
+    if (state.clipAxis !== 0 && state.clipPct === 100) state.clipPct = 58;
+    if (state.clipAxis === 0) state.clipPct = 100;
+    syncClipUI(); shadowDirty = true; frameDirty = true;
+  });
+  document.getElementById('sliderClip').addEventListener('input', e => {
+    state.clipPct = +e.target.value; shadowDirty = true; frameDirty = true;
+  });
+
+  document.querySelectorAll('[data-scene-jump]').forEach(b => {
+    b.addEventListener('click', () => {
+      const sc = b.dataset.sceneJump;
+      loadScene(sc);
+      state.clipAxis = 0; state.clipPct = 100; syncClipUI();
+      if (sc === 'building') {
+        state.layers = { lower:true, walls:true, steel:true, anchors:true, deck:false, concrete:false, finish:false, shoring:false, roof:false };
+        flyTo({ az:-0.78, el:0.65, dist:22.0, tx:0, ty:1.8, tz:0 });
+      } else {
+        state.layers = { lower:true, walls:true, steel:true, anchors:true, deck:true, concrete:true, finish:true, shoring:false, roof:false };
+        const cams = {
+          window:  { az:-0.68, el:0.40, dist:3.1, tx:0, ty:0.14, tz:0.15 },
+          pocket:  { az:-0.74, el:0.44, dist:2.35, tx:0.1, ty:0.22, tz:0.05 },
+          spine:   { az:-0.68, el:0.44, dist:2.55, tx:0, ty:0.24, tz:0 },
+          compare: { az:-0.66, el:0.44, dist:4.25, tx:0, ty:0.24, tz:0 }
+        };
+        flyTo(cams[sc]);
+      }
+      renderExploreLayers(); rebuildLabels();
+    });
+  });
+
+  const tabBtnG=document.getElementById('tabBtnGuide'), tabBtnE=document.getElementById('tabBtnExplore');
+  const tabG=document.getElementById('tabGuide'), tabE=document.getElementById('tabExplore');
+  tabBtnG.addEventListener('click', ()=>{ tabBtnG.classList.add('active'); tabBtnE.classList.remove('active'); tabG.classList.remove('hidden'); tabE.classList.add('hidden'); });
+  tabBtnE.addEventListener('click', ()=>{ tabBtnE.classList.add('active'); tabBtnG.classList.remove('active'); tabE.classList.remove('hidden'); tabG.classList.add('hidden'); });
+
+  const panel=document.getElementById('guidePanel');
+  document.getElementById('btnMobilePanel').addEventListener('click', ()=>panel.classList.toggle('open'));
+  document.getElementById('btnCloseMobile').addEventListener('click', ()=>panel.classList.remove('open'));
+
+  // Start at Step 1 (Tav. P11 Real Multi-Story Section!)
+  goToStep(0);
+  requestAnimationFrame(renderFrame);
+})();
+</script>
+</body>
+</html>
